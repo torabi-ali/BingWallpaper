@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug BingWallpaper",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build BingWallpaper",
+      "program": "${workspaceFolder}/src/bin/Debug/net10.0-windows/BingWallpaper.exe",
+      "cwd": "${workspaceFolder}/src/bin/Debug/net10.0-windows",
+      "console": "internalConsole"
+    }
+  ]
+}

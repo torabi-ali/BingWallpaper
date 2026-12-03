@@ -32,22 +32,6 @@
 
 ## Open
 
-### T-004 Follow the Windows 11 theme and colors
-
-- **Task** — Follow the Windows 11 app theme. Use its light or dark surface and text colors
-  and use the Windows accent for primary actions and selection highlights.
-- **Start with** — The fixed Material Design colors in [App.xaml](src/App.xaml) and the
-  resources used by `MainWindow.xaml` and `SettingWindow.xaml`.
-- **Completion criteria**
-  - [ ] Both windows choose the correct light or dark colors when opened. Switch the Windows app
-    mode and accent while both windows are open and verify the colors update without a restart.
-  - [ ] Verify the wallpaper selection, Settings controls, and action buttons in both modes and
-    with two different accents. Text, keyboard focus, and selection remain visible in each case.
-  - [ ] In a Windows contrast theme, verify that text, keyboard focus, and selection remain
-    legible. Confirm that wallpaper selection and saving settings still work.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-005 Automate builds and releases with GitHub Actions
 
 - **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
@@ -250,6 +234,41 @@
     asset name and executable version compatible with `ReleaseUpdates`.
 - **Status** — Blocked
 - **Blocked by** — T-002 provides the .NET 10 publish baseline.
+
+### T-004 Follow the Windows 11 theme and colors
+
+- **Task** — Follow the Windows 11 app theme. Use its light or dark surface and text colors
+  and use the Windows accent for primary actions and selection highlights.
+- **Start with** — The fixed Material Design colors in [App.xaml](src/App.xaml) and the
+  resources used by `MainWindow.xaml` and `SettingWindow.xaml`.
+- **Completion criteria**
+  - [ ] Both windows choose the correct light or dark colors when opened. Switch the Windows app
+    mode and accent while both windows are open and verify the colors update without a restart.
+  - [ ] Verify the wallpaper selection, Settings controls, and action buttons in both modes and
+    with two different accents. Text, keyboard focus, and selection remain visible in each case.
+  - [ ] In a Windows contrast theme, verify that text, keyboard focus, and selection remain
+    legible. Confirm that wallpaper selection and saving settings still work.
+- **Status** — Blocked
+- **Blocked by** — An interactive Windows test profile for the appearance smoke checks.
+- **Verification** — Isolated WPF checks opened both windows in light and dark mode. With both
+  windows open, the checks changed the test app mode and accent and entered and left contrast
+  mode. They also checked focus styles, wallpaper selection and preview, and the Save button
+  with temporary settings and registry data.
+
+### T-011 Build and debug in Visual Studio Code
+
+- **Task** — Provide workspace settings for building and debugging the WPF app on Windows.
+- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and the
+  [development guide](docs/development.md#visual-studio-code).
+- **Completion criteria**
+  - [x] Add a default Debug build task and document how to use it. Verify the task builds the
+    solution and produces the executable and symbols.
+  - [ ] Start the WPF app with F5 and hit a breakpoint in the C# source.
+- **Status** — Blocked
+- **Blocked by** — Windows denied the installed VS Code instance access to its program files
+  during the isolated launch check.
+- **Verification** — The build task command succeeded with the .NET 10 SDK. The launch
+  configuration points to the built executable and links to the build task.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview

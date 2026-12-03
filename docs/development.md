@@ -18,6 +18,17 @@ these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations
 is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
 registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
 
+## Visual Studio Code
+
+1. Open the repository folder in VS Code on Windows. Install the recommended **C#** extension
+   from Microsoft.
+2. Press **Ctrl+Shift+B** to build the solution in Debug mode.
+3. Set a breakpoint in the C# source. In **Run and Debug**, select **Debug BingWallpaper** and
+   press **F5**. VS Code builds the solution before it starts the WPF app.
+
+The build task uses `dotnet` from VS Code's environment. If you have a separate .NET 10 SDK,
+put its directory first on `PATH` before starting VS Code.
+
 ## Application settings
 
 `src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds these

@@ -19,6 +19,22 @@ wallpaper changes.
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
 
+## Windows appearance
+
+1. In Windows Settings, go to **Personalization > Colors**. Set the app mode to **Light** and
+   choose a manual accent color. Open BingWallpaper and then open Settings. Check the surfaces
+   and text in both windows.
+2. With both windows open, change the app mode to **Dark** and check that both windows update.
+   Choose a different accent and check both windows again. Switch back to **Light**. Start the app
+   in **Dark** mode and confirm that both windows open with dark surfaces and readable text.
+3. In each mode with each accent, use **Tab** to move through the buttons and Settings controls.
+   Use the arrow keys to select a wallpaper. Check that the selected image, keyboard focus,
+   checkbox, text fields, **Set Wallpaper**, and **Save** are easy to see.
+4. With both windows open, go to **Accessibility > Contrast themes** in Windows Settings and
+   apply a contrast theme. Check text, keyboard focus, and the wallpaper selection. Select a
+   different wallpaper, then change and save a setting. Reopen Settings and confirm the saved
+   value. Turn off the contrast theme and check that both windows use the regular colors again.
+
 ## Installed app
 
 - First install. Run `BingWallpaper-win-x64.exe` from Downloads and cancel. Confirm it leaves the app uninstalled. Run it

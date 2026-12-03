@@ -5,27 +5,25 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:presentation="clr-namespace:BingWallpaper.Presentation"
-        xmlns:local="clr-namespace:BingWallpaper.Wallpapers"
         mc:Ignorable="d"
         ResizeMode="CanMinimize"
         DataContext="{Binding Source={StaticResource Locator}, Path=MainViewModel}"
         presentation:CloseAction.CloseCommand="{Binding CloseWindowFlag}"
-        TextElement.Foreground="{DynamicResource MaterialDesignBody}"
-        TextElement.FontWeight="Regular"
-        TextElement.FontSize="13"
-        TextOptions.TextFormattingMode="Ideal"
-        TextOptions.TextRenderingMode="Auto"
-        Background="{DynamicResource MaterialDesignPaper}"
         Title="Bing Wallpaper" Name="mainWindow" Height="575" Width="900">
     <Window.Resources>
-        <local:MainViewModel x:Key="MainViewModel" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Load Fluent per window so WPF refreshes contrast colors on system changes. -->
+                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Snackbar.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Window.Resources>
     <Grid Margin="20">
-        <materialDesign:DialogHost SnackbarMessageQueue="{Binding ElementName=snackbar, Path=MessageQueue}" Margin="0,75,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Panel.ZIndex="1000" >
-            <Grid>
-                <materialDesign:Snackbar x:Name="snackbar" MessageQueue="{Binding MessageQueue}" />
-            </Grid>
-        </materialDesign:DialogHost>
+        <materialDesign:Snackbar MessageQueue="{Binding MessageQueue}" Margin="0,75,0,0"
+                                 Background="{DynamicResource MessageBoxBackground}"
+                                 Foreground="{DynamicResource MessageBoxForeground}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Top" Panel.ZIndex="1000" />
 
         <Grid>
             <GroupBox Header="Previous Images" HorizontalAlignment="left" VerticalAlignment="Top" Panel.ZIndex="100" Grid.Row="0" Grid.Column="0" Height="440">
@@ -45,14 +43,19 @@
             </GroupBox>
         </Grid>
 
-        <Button Command="{Binding CloseCommand}" Content="Close" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="100" Style="{StaticResource MaterialDesignRaisedLightButton}" />
+        <Button Command="{Binding CloseCommand}" Content="Close" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="100" />
         <StackPanel Orientation="Horizontal" Margin="0,125,0,0" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-            <Button Command="{Binding AboutCommand}" Content="{materialDesign:PackIcon Information}" HorizontalAlignment="Center" VerticalAlignment="Center" Width="25" Height="25" Margin="0,0,5,0" ToolTip="Information" Style="{StaticResource MaterialDesignFloatingActionSecondaryButton}"/>
-            <Button Command="{Binding SettingCommand}" Content="{materialDesign:PackIcon Settings}" HorizontalAlignment="Center" VerticalAlignment="Center" Width="25" Height="25" Margin="5,0,0,0" ToolTip="Setting" Style="{StaticResource MaterialDesignFloatingActionButton}"/>
+            <Button Command="{Binding AboutCommand}" Content="{materialDesign:PackIcon Information}"
+                    Width="32" Height="32" Padding="0" Margin="0,0,5,0" ToolTip="Information"
+                    AutomationProperties.Name="Information" />
+            <Button Command="{Binding SettingCommand}" Content="{materialDesign:PackIcon Settings}"
+                    Width="32" Height="32" Padding="0" Margin="5,0,0,0" ToolTip="Settings"
+                    AutomationProperties.Name="Settings" />
             <Button x:Name="UpdatesButton" Content="Check for updates" Margin="12,0,0,0" Click="CheckForUpdates"
-                    Style="{StaticResource MaterialDesignFlatButton}" Visibility="Collapsed" />
+                    Visibility="Collapsed" />
         </StackPanel>
-        <Button Command="{Binding SetWallpaperCommand}" Content="Set Wallpaper" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="125"  Style="{StaticResource MaterialDesignRaisedSecondaryButton}" />
+        <Button Command="{Binding SetWallpaperCommand}" Content="Set Wallpaper" HorizontalAlignment="Right"
+                VerticalAlignment="Bottom" Width="125" Style="{DynamicResource AccentButtonStyle}" />
 
     </Grid>
 </Window>
