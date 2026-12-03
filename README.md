@@ -1,7 +1,7 @@
 <!-- PROJECT LOGO -->
 <div align="center">
   <a href="https://github.com/torabi-ali/BingWallpaper">
-    <img src="Wpf/logo.ico" alt="Logo" width="80" height="80">
+    <img src="src/logo.ico" alt="Logo" width="80" height="80">
   </a>
 
   <h3 align="center">Bing Wallpaper</h3>
@@ -9,7 +9,7 @@
   <p align="center">
     Download Bing image everyday!
     <br />
-    <a href="https://github.com/torabi-ali/BingWallpaper"><strong>Explore the docs »</strong></a>
+    <a href="doc/development.md"><strong>Explore the docs »</strong></a>
     <br />
     <br />
     <a href="https://github.com/torabi-ali/BingWallpaper/releases/latest">Download</a>
@@ -35,12 +35,17 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 
 
 * MVVM Architecture
-* .NET 8
+* .NET 9
 * SQLite
 * MaterialUI
 * NLog
 * Inno Setup
 
+## Repository layout
+
+- `src/` contains the single Windows WPF project.
+- `test/` contains the [manual smoke checks](test/README.md).
+- `doc/` contains the [development guide](doc/development.md).
 
 
 <!-- LICENSE -->
