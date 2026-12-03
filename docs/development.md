@@ -1,9 +1,15 @@
 # Development
 
-Build on Windows with an SDK that supports .NET 9. To run the app from source, install the .NET 9 Desktop Runtime. Run these PowerShell commands from the repository root.
+Build on Windows with the [.NET 10 SDK][dotnet-10]. The SDK includes the .NET 10 Desktop Runtime.
+To run the build output on a machine without the SDK, install the .NET 10 Desktop Runtime.
+The self-contained Windows release includes the runtime.
+
+Run `dotnet --version` from the repository root to confirm that the active SDK starts with `10.0`.
+If the command selects a newer SDK, use `dotnet.exe` from a separate .NET 10 SDK installation
+for the PowerShell commands below.
 
 ```powershell
-dotnet build .\BingWallpaper.sln
+dotnet build .\BingWallpaper.slnx
 dotnet run --project .\src\BingWallpaper.csproj
 ```
 
@@ -43,10 +49,14 @@ includes the numeric `http.response.status_code` attribute. The app keeps logs o
 
 ## SQLite migrations
 
-Use the EF Core 9 `dotnet-ef` tool to add a migration. Replace `MigrationName` with a descriptive name. The project contains both the EF Core context and the design-time factory.
+Restore the repository's EF Core 10 `dotnet-ef` tool before adding a migration. Replace
+`MigrationName` with a descriptive name. The project contains the EF Core context and the
+design-time factory.
 
 ```powershell
-dotnet ef migrations add MigrationName --project .\src\BingWallpaper.csproj --context ApplicationDbContext --output-dir Data/Migrations
+dotnet tool restore
+dotnet tool run dotnet-ef migrations add MigrationName --project .\src\BingWallpaper.csproj `
+    --context ApplicationDbContext --output-dir Data/Migrations
 ```
 
 Review the migration and model snapshot in `src/Data/Migrations/`. Check that the migration works with a fresh database and with a copy of an existing database.
@@ -69,5 +79,6 @@ Run the published executable on a test Windows profile before publishing. Attach
 `v2.9.2`, and mark the release as the latest stable release. The app uses that release to check for updates. Before it
 installs an update, it checks the file size and SHA-256 digest from GitHub and matches the executable version to the tag.
 
+[dotnet-10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 [otel-logs]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
 [otel-http]: https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/

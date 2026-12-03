@@ -35,7 +35,7 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 
 
 * MVVM Architecture
-* .NET 9
+* .NET 10 LTS
 * SQLite
 * MaterialUI
 * Serilog

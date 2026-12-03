@@ -32,41 +32,6 @@
 
 ## Open
 
-### T-002 Upgrade to .NET 10 LTS
-
-- **Task** — Retarget the WPF app to `net10.0-windows`. Update the EF Core packages and
-  `dotnet-ef` to compatible 10.x versions. Update other dependencies as needed for compatibility.
-- **Start with** — [BingWallpaper.csproj](src/BingWallpaper.csproj), the
-  [development guide](docs/development.md), and `dotnet --list-sdks`. Install the .NET 10 SDK
-  if it is missing from the verification environment.
-- **Completion criteria**
-  - [ ] Build `BingWallpaper.sln` in Debug and Release on Windows with the .NET 10 SDK. If the
-    test project or GitHub Actions workflow exists, update its target or SDK and run its checks.
-  - [ ] Run with a fresh SQLite database and a copy of a pre-upgrade database. Verify migration,
-    saved image history, and persisted settings using the [smoke checks](docs/smoke-checks.md).
-  - [ ] Publish and launch the self-contained Windows x64 executable using the documented
-    release command. Update the SDK, desktop runtime, and EF tooling references in the docs.
-- **Status** — Open
-- **Blocked by** — None
-
-### T-003 Reduce the Windows release size
-
-- **Task** — Minimize the size of `BingWallpaper-win-x64.exe`. Keep the Windows x64 release
-  self-contained and use one executable for download, install, and update.
-- **Start with** — The existing [publish command](docs/development.md#windows-release) after
-  T-002. Compare single-file compression and debug symbol options. Use publish options supported
-  by WPF. [Single-file deployment][single-file] and [WPF trimming support][wpf-trimming]
-- **Completion criteria**
-  - [ ] Publish the baseline and candidates from the same commit with the same SDK and version.
-    Record the byte count for each and select the smallest candidate that passes the smoke checks.
-    Record any measured startup cost if bundle compression is selected.
-  - [ ] On a clean Windows x64 test environment, install and launch using only the published
-    executable. Verify the app can open the database, show a wallpaper, and complete an update.
-  - [ ] Update the documented publish command and the release workflow if it exists. Keep the
-    asset name and executable version compatible with `ReleaseUpdates`.
-- **Status** — Blocked
-- **Blocked by** — T-002 provides the .NET 10 publish baseline.
-
 ### T-004 Follow the Windows 11 theme and colors
 
 - **Task** — Follow the Windows 11 app theme. Use its light or dark surface and text colors
@@ -152,7 +117,7 @@
 
 - **Task** — Add `tests/BingWallpaper.Tests.csproj` to the solution. Use MSTest and target the
   same Windows framework as the app. Mirror `src/` as test files are added.
-- **Start with** — [BingWallpaper.sln](BingWallpaper.sln) and
+- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and
   [SettingService.cs](src/Settings/SettingService.cs). Use `tests/Settings/SettingServiceTests.cs`
   for the first tests. [MSTest setup][mstest]
 - **Completion criteria**
@@ -161,7 +126,7 @@
   - [ ] Cover embedded defaults, a saved override after reload, and legacy SQLite settings
     import when the JSON file is absent. Use temporary files and a test database so the tests
     run offline and do not touch the user's data or registry.
-  - [ ] `dotnet test .\BingWallpaper.sln` discovers and passes the tests on Windows. Add the
+  - [ ] `dotnet test .\BingWallpaper.slnx` discovers and passes the tests on Windows. Add the
     command to the development guide and to the GitHub Actions checks if T-005 already exists.
 - **Status** — Open
 - **Blocked by** — None
@@ -239,6 +204,52 @@
   record with its cause and exception after shutdown. The test also checked the service fields,
   numeric HTTP status, timestamp offset, and lack of entries for success and duplicate images.
   The installed log path was checked in code. The app was run from a build output folder.
+
+## Blocked
+
+### T-002 Upgrade to .NET 10 LTS
+
+- **Task** — Retarget the WPF app to `net10.0-windows`. Update the EF Core packages and
+  `dotnet-ef` to compatible 10.x versions. Update other dependencies as needed for compatibility.
+- **Start with** — [BingWallpaper.csproj](src/BingWallpaper.csproj), the
+  [development guide](docs/development.md), and `dotnet --list-sdks`. Install the .NET 10 SDK
+  if it is missing from the verification environment.
+- **Completion criteria**
+  - [x] Build `BingWallpaper.slnx` in Debug and Release on Windows with the .NET 10 SDK. If the
+    test project or GitHub Actions workflow exists, update its target or SDK and run its checks.
+  - [ ] Run with a fresh SQLite database and a copy of a pre-upgrade database. Verify migration,
+    saved image history, and persisted settings using the [smoke checks](docs/smoke-checks.md).
+  - [ ] Publish and launch the self-contained Windows x64 executable using the documented
+    release command. Update the SDK, desktop runtime, and EF tooling references in the docs.
+- **Status** — Blocked
+- **Blocked by** — A test Windows profile for the normal app startup, Settings save, and
+  installed-app smoke checks.
+- **Verification** — Debug and Release builds passed on Windows with .NET SDK 10.0.404.
+  `dotnet-ef` 10.0.15 reported no pending model changes. Isolated checks passed on a fresh SQLite
+  database and a copy created with the .NET 9 app code. They covered migration, saved image
+  history, legacy settings import, and JSON persistence. Both WPF windows opened with temporary
+  data. The checks confirmed wallpaper selection, preview, and reloaded settings. The documented
+  publish command produced the Windows x64 bundle. The bundle showed its install prompt and
+  exited with code 0 when declined. The development guide covers the SDK, Desktop Runtime, and
+  EF tool.
+
+### T-003 Reduce the Windows release size
+
+- **Task** — Minimize the size of `BingWallpaper-win-x64.exe`. Keep the Windows x64 release
+  self-contained and use one executable for download, install, and update.
+- **Start with** — The existing [publish command](docs/development.md#windows-release) after
+  T-002. Compare single-file compression and debug symbol options. Use publish options supported
+  by WPF. [Single-file deployment][single-file] and [WPF trimming support][wpf-trimming]
+- **Completion criteria**
+  - [ ] Publish the baseline and candidates from the same commit with the same SDK and version.
+    Record the byte count for each and select the smallest candidate that passes the smoke checks.
+    Record any measured startup cost if bundle compression is selected.
+  - [ ] On a clean Windows x64 test environment, install and launch using only the published
+    executable. Verify the app can open the database, show a wallpaper, and complete an update.
+  - [ ] Update the documented publish command and the release workflow if it exists. Keep the
+    asset name and executable version compatible with `ReleaseUpdates`.
+- **Status** — Blocked
+- **Blocked by** — T-002 provides the .NET 10 publish baseline.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview

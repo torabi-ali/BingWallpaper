@@ -1,6 +1,8 @@
 # BingWallpaper agent guide
 
-BingWallpaper is a Windows WPF application that downloads Bing images for use as wallpapers or in a Windows slideshow. `src/BingWallpaper.csproj` is the application's only project and targets `net9.0-windows`.
+BingWallpaper is a Windows WPF application that downloads Bing images for use as wallpapers or in a
+Windows slideshow. `src/BingWallpaper.csproj` is the application's only project and targets
+`net10.0-windows`.
 
 | Folder | Where to work |
 | --- | --- |
@@ -20,6 +22,6 @@ BingWallpaper is a Windows WPF application that downloads Bing images for use as
 - `SettingService` reads defaults from `src/appsettings.json` and saves overrides in `%LOCALAPPDATA%\BingWallpaper\appsettings.json`. When adding, renaming, or changing a setting, update the defaults and account for existing JSON and legacy SQLite values.
 - Keep EF Core operations sequential when they share the singleton `ApplicationDbContext`. Add an EF Core migration in `src/Data/Migrations/` for schema changes.
 - Keep installed app data separate from the executable in `%LOCALAPPDATA%\BingWallpaper`. Follow the Windows release steps in the development guide when publishing an update.
-- Run `dotnet build .\BingWallpaper.sln` from the repository root and follow the relevant [manual smoke checks](docs/smoke-checks.md). Review the final diff and report any checks you could not run. Keep generated build and installer output, databases, logs, and downloaded images out of commits.
+- Run `dotnet build .\BingWallpaper.slnx` from the repository root and follow the relevant [manual smoke checks](docs/smoke-checks.md). Review the final diff and report any checks you could not run. Keep generated build and installer output, databases, logs, and downloaded images out of commits.
 
 See the [development guide](docs/development.md) for run, migration, and packaging commands.
