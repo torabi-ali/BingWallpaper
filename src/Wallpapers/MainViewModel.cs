@@ -31,6 +31,8 @@ public class MainViewModel : BaseViewModel
 
     public ObservableCollection<ImageInfo> Images { get; set; }
 
+    public Task Initialization { get; }
+
     private ImageInfo selectedImage;
     public ImageInfo SelectedImage { get => selectedImage; set { selectedImage = value; RaisePropertyChanged(nameof(SelectedImage)); } }
 
@@ -46,10 +48,10 @@ public class MainViewModel : BaseViewModel
         AboutCommand = new RelayCommand(About);
         CloseCommand = new RelayCommand(Close);
 
-        InitializeAsync();
+        Initialization = InitializeAsync();
     }
 
-    public async void InitializeAsync()
+    private async Task InitializeAsync()
     {
         try
         {

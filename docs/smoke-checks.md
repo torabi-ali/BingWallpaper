@@ -12,3 +12,21 @@ wallpaper changes.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
+
+## Installed app
+
+- First install. Run `BingWallpaper-win-x64.exe` from Downloads and cancel. Confirm it leaves the app uninstalled. Run it
+  again and confirm. Check that the app opens, appears in Start and Installed apps, and writes its database to
+  `%LOCALAPPDATA%\BingWallpaper`. If startup is enabled, verify that it runs the installed executable when you sign in.
+- Legacy install. Close an older Inno Setup installation with image history. Install the new version and verify that it
+  shows the old history. If the per-user settings file was absent, check that it imports legacy settings. Confirm the
+  old database is still present.
+- Manual upgrade. Close the installed app and run a higher-version executable from Downloads. Confirm the app opens at
+  the new version with its existing data. Run an older download and confirm the installed version stays in use.
+- In-app update. Start an older built-in installation with a newer stable release available. Select **Check for updates**
+  and first decline the update. Check again and accept. Confirm the app restarts at the newer version with its settings
+  and history. Check once more and confirm it reports no update.
+- Failed update. Disconnect the network during an update. Confirm the installed version still runs. Restore the network
+  and check that retry works.
+- Uninstall. Close the app and uninstall it through Windows Installed apps. Confirm it removes the app, Start menu
+  shortcut, and its startup entry. Reinstall and confirm the app still has its settings, history, and wallpapers.

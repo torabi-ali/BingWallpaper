@@ -7,12 +7,15 @@ dotnet build .\BingWallpaper.sln
 dotnet run --project .\src\BingWallpaper.csproj
 ```
 
-The app stores `BingWallpaper.db` next to the executable and applies migrations at startup. The default image directory is `%USERPROFILE%\Pictures\BingWallpaper`. NLog writes to the `Logs` directory. Starting the app can download images and update the current user's startup registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
+When you run from source, the app stores `BingWallpaper.db` and `Logs` next to the executable. An installed app keeps
+these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations at startup. The default image directory
+is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
+registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
 
 ## Application settings
 
-`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build and publish
-outputs include this file. The Settings window saves changes to
+`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds the defaults and NLog
+configuration in the app. The Settings window saves changes to
 `%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
 the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
 
@@ -29,17 +32,20 @@ dotnet ef migrations add MigrationName --project .\src\BingWallpaper.csproj --co
 
 Review the migration and model snapshot in `src/Data/Migrations/`. Check that the migration works with a fresh database and with a copy of an existing database.
 
-## Installer
+## Windows release
 
-Publish with `FolderProfile` to produce the self-contained `win-x64` files in
-`src/bin/Release/net9.0-windows/publish/win-x64/`. Compile `installer/Setup.iss` with Inno Setup.
-The installer executable goes in `artifacts/installer/`. Run `ISCC.exe` from your Inno Setup
-installation or open the script in the Inno Setup Compiler.
+Set `<Version>` in `src/BingWallpaper.csproj` to a new three-part version. Publish a self-contained executable for
+64-bit Windows. The same executable installs the app and runs it from
+`%LOCALAPPDATA%\Programs\BingWallpaper`.
 
 ```powershell
-dotnet publish .\src\BingWallpaper.csproj -c Release -p:PublishProfile=FolderProfile
-ISCC.exe .\installer\Setup.iss
+dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    -o .\artifacts\windows
+Copy-Item .\artifacts\windows\BingWallpaper.exe .\artifacts\windows\BingWallpaper-win-x64.exe -Force
 ```
 
-Keep `<Version>` in `src/BingWallpaper.csproj` and `MyAppVersion` in `installer/Setup.iss` in sync
-for releases.
+Run the published executable on a test Windows profile before publishing. Attach only
+`BingWallpaper-win-x64.exe` from the publish output to the GitHub release. Use the tag `v<Version>`, for example
+`v2.9.2`, and mark the release as the latest stable release. The app uses that release to check for updates. Before it
+installs an update, it checks the file size and SHA-256 digest from GitHub and matches the executable version to the tag.

@@ -5,34 +5,56 @@ using System.Windows.Markup;
 using BingWallpaper.Data;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
+using BingWallpaper.Windows;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NLog.Config;
 using NLog.Extensions.Logging;
 
 namespace BingWallpaper;
 
 public partial class App : Application
 {
+    private readonly WindowsInstallation installation = new();
+
     public static IServiceProvider ServiceProvider { get; private set; }
 
-    public App()
+    protected override void OnStartup(StartupEventArgs e)
     {
+        try
+        {
+            if (!installation.StartApplication(e.Args))
+            {
+                Shutdown();
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "BingWallpaper installation", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
         var services = new ServiceCollection();
         ConfigureServices(services);
         ServiceProvider = services.BuildServiceProvider();
 
-        var currentDomain = AppDomain.CurrentDomain;
-        currentDomain.UnhandledException += CurrentDomain_UnhandledException;
-    }
-
-    protected override void OnStartup(StartupEventArgs e)
-    {
+        AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         SetDefaultCulture();
-
         MigrateDatabase();
 
         base.OnStartup(e);
+        MainWindow = ServiceProvider.GetRequiredService<MainWindow>();
+        MainWindow.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        installation.Dispose();
+        base.OnExit(e);
     }
 
     protected void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
@@ -43,23 +65,31 @@ public partial class App : Application
         logger.LogError(ex, "Unhandled Exception");
     }
 
-    private static void ConfigureServices(ServiceCollection services)
+    private void ConfigureServices(ServiceCollection services)
     {
-        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite($"DataSource={Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BingWallpaper.db")}"), ServiceLifetime.Singleton);
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = WindowsInstallation.DatabasePath };
+        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()),
+            ServiceLifetime.Singleton);
 
         services.AddHttpClient("Default", client => client.BaseAddress = new Uri("https://bing.com"));
+        services.AddHttpClient<ReleaseUpdates>(client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"BingWallpaper/{WindowsInstallation.CurrentVersion}");
+        });
+        services.AddSingleton(installation);
 
         services.AddLogging(logBuilder =>
         {
+            using var configReader = new StreamReader(typeof(App).Assembly.GetManifestResourceStream("NLog.config"));
+            var config = new XmlLoggingConfiguration(configReader);
+            config.Variables["logDirectory"] = Path.Combine(
+                WindowsInstallation.IsInstalled ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory, "Logs");
             logBuilder.ClearProviders();
-            logBuilder.AddNLog("NLog.config");
+            logBuilder.AddNLog(config);
         });
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
-        var userSettingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "BingWallpaper",
-            "appsettings.json");
+        var userSettingsPath = Path.Combine(WindowsInstallation.DataDirectory, "appsettings.json");
         services.AddSingleton<ISettingService>(provider => new SettingService(
             provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath));
 

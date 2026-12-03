@@ -22,7 +22,8 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
     public ApplicationSettings LoadData()
     {
         using var configuration = new ConfigurationManager();
-        configuration.SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json");
+        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json");
+        configuration.AddJsonStream(defaults);
 
         if (!File.Exists(userSettingsPath))
         {

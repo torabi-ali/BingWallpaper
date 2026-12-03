@@ -24,9 +24,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="NLog.config" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="logo.ico" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="appsettings.json" LogicalName="appsettings.json" />
+    <EmbeddedResource Include="NLog.config" LogicalName="NLog.config" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,7 @@
 using System.Windows;
+using BingWallpaper.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BingWallpaper.Wallpapers;
 
@@ -10,5 +13,53 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (WindowsInstallation.IsInstalled)
+        {
+            UpdatesButton.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void CheckForUpdates(object sender, RoutedEventArgs e)
+    {
+        UpdatesButton.IsEnabled = false;
+        UpdatesButton.Content = "Checking for updates…";
+
+        try
+        {
+            var updater = App.ServiceProvider.GetRequiredService<ReleaseUpdates>();
+            var update = await updater.CheckAsync(WindowsInstallation.CurrentVersion);
+            if (update is null)
+            {
+                MessageBox.Show(this, $"No update is available for BingWallpaper {WindowsInstallation.CurrentVersion}.",
+                    "BingWallpaper updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var install = MessageBox.Show(this, $"Download BingWallpaper {update.Version} and restart the app?",
+                "BingWallpaper updates", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (install != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            UpdatesButton.Content = "Downloading update…";
+            await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
+
+            UpdatesButton.Content = "Finishing wallpaper downloads…";
+            await ((MainViewModel)DataContext).Initialization;
+            App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            App.ServiceProvider.GetRequiredService<ILogger<MainWindow>>().LogError(ex, "Unable to update BingWallpaper.");
+            MessageBox.Show(this, $"Unable to update BingWallpaper.\n\n{ex.Message}",
+                "BingWallpaper updates", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            UpdatesButton.Content = "Check for updates";
+            UpdatesButton.IsEnabled = true;
+        }
     }
 }

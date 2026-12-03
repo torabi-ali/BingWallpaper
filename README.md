@@ -39,12 +39,22 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 * SQLite
 * MaterialUI
 * NLog
-* Inno Setup
+
+## Install and update
+
+Download and run `BingWallpaper-win-x64.exe` from the [latest release](https://github.com/torabi-ali/BingWallpaper/releases/latest).
+BingWallpaper installs for your Windows user and opens when the installation finishes. Open it again from the Start menu.
+
+Select **Check for updates** in BingWallpaper to download and install a newer release. To remove the app, close it and use
+**Settings > Apps > Installed apps** in Windows. Uninstall keeps your settings, image history, and downloaded wallpapers.
+
+If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
+history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
+the old version from Windows.
 
 ## Repository layout
 
 - `src/` contains the WPF app. `Wallpapers/` and `Settings/` each contain their windows, view models, and services.
-- `installer/` contains the Inno Setup script.
 - `docs/` contains the [development guide](docs/development.md) and [manual smoke checks](docs/smoke-checks.md).
 
 

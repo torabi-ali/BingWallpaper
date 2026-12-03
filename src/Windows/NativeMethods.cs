@@ -37,14 +37,19 @@ public static partial class NativeMethods
 
     public static void EnableRunOnStartup()
     {
-        using var registryKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-        registryKey.SetValue(Assembly.GetExecutingAssembly().GetName().Name, Environment.ProcessPath);
+        using var registryKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+        registryKey.SetValue(Assembly.GetExecutingAssembly().GetName().Name, $"\"{Environment.ProcessPath}\"");
     }
 
-    public static void DisableRunOnStartup()
+    public static void DisableRunOnStartup(string executable = null)
     {
         using var registryKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-        registryKey.DeleteValue(Assembly.GetExecutingAssembly().GetName().Name, false);
+        var name = Assembly.GetExecutingAssembly().GetName().Name;
+        if (executable is null || string.Equals((registryKey?.GetValue(name) as string)?.Trim('"'),
+                executable, StringComparison.OrdinalIgnoreCase))
+        {
+            registryKey?.DeleteValue(name, false);
+        }
     }
 
     #region Private Methods
