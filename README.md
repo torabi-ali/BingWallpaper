@@ -9,7 +9,7 @@
   <p align="center">
     Download Bing image everyday!
     <br />
-    <a href="doc/development.md"><strong>Explore the docs »</strong></a>
+    <a href="docs/development.md"><strong>Explore the docs »</strong></a>
     <br />
     <br />
     <a href="https://github.com/torabi-ali/BingWallpaper/releases/latest">Download</a>
@@ -43,9 +43,9 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 
 ## Repository layout
 
-- `src/` contains the single Windows WPF project.
-- `test/` contains the [manual smoke checks](test/README.md).
-- `doc/` contains the [development guide](doc/development.md).
+- `src/` contains the WPF app. `Wallpapers/` and `Settings/` each contain their windows, view models, and services.
+- `installer/` contains the Inno Setup script.
+- `docs/` contains the [development guide](docs/development.md) and [manual smoke checks](docs/smoke-checks.md).
 
 
 <!-- LICENSE -->

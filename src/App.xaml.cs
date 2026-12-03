@@ -2,12 +2,9 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Markup;
-using BingWallpaper.Data.DbContexts;
-using BingWallpaper.Infrastructure;
-using BingWallpaper.Services;
-using BingWallpaper.Services.Implementations;
-using BingWallpaper.ViewModels;
-using BingWallpaper.Views;
+using BingWallpaper.Data;
+using BingWallpaper.Settings;
+using BingWallpaper.Wallpapers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -59,11 +56,16 @@ public partial class App : Application
         });
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
-        services.AddSingleton<ISettingService, SettingService>();
+        var userSettingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "BingWallpaper",
+            "appsettings.json");
+        services.AddSingleton<ISettingService>(provider => new SettingService(
+            provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath));
 
         services.AddSingleton(opt =>
         {
-            var settingService = opt.GetService<ISettingService>();
+            var settingService = opt.GetRequiredService<ISettingService>();
             var applicationSettings = settingService.LoadData();
             applicationSettings.Apply();
 
