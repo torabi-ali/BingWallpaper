@@ -6,6 +6,12 @@ wallpaper changes.
 
 - First launch. Confirm the app creates a database next to the executable, downloads images to the configured folder, and shows the images in the main window.
 - Repeat launch. Confirm existing images are visible and the app does not add duplicate entries. When changing downloads or retries, also check an interrupted or failed download.
+- Failed wallpaper download. Start with a fresh test database and make Bing unavailable. Wait for
+  the download error in the main window, then close the app. In today's `BingWallpaper-*.jsonl`
+  file under `Logs`, confirm that one `Error` record gives the wallpaper date, failed step, and cause.
+  Check for the `BingWallpaper.Wallpapers.BingDownloaderService` category and an exception. If Bing
+  returned an HTTP error, check the numeric `http.response.status_code` attribute. For an installed
+  run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.

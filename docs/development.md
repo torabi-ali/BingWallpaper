@@ -14,13 +14,32 @@ registry entry. See the [manual smoke checks](smoke-checks.md) for what to verif
 
 ## Application settings
 
-`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds the defaults and NLog
-configuration in the app. The Settings window saves changes to
+`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds these
+defaults in the app. The Settings window saves changes to
 `%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
 the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
 
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.
+
+## Logging
+
+`App` registers Serilog as the file provider for `ILogger<T>`. Serilog writes one JSON record per
+line to `Logs/BingWallpaper-YYYYMMDD.jsonl` and closes the file on exit. The app logs at `Warning`
+and above by default. Successful downloads and images that already exist do not produce entries.
+
+Open the log for the day that the error occurred. Start with `RenderedMessage` for the failed step
+and cause. Use `Timestamp`, `Level`, and `SourceContext` to find related entries. For example, HTTP
+503 while requesting the image means Bing is temporarily unavailable. For a file write error,
+check the configured wallpaper folder, its write permissions, and free space. The `Exception`
+field contains details for further investigation. Review exception text for local paths before
+sharing a record.
+
+The local records keep log messages, exceptions, and typed attributes available for a future
+OpenTelemetry Protocol (OTLP) exporter. Map `RenderedMessage` to the log body, and
+`service.name` and `service.version` to the resource. When Bing returns an HTTP error, the record
+includes the numeric `http.response.status_code` attribute. The app keeps logs on the local device.
+[OpenTelemetry log data model][otel-logs] · [HTTP attributes][otel-http]
 
 ## SQLite migrations
 
@@ -49,3 +68,6 @@ Run the published executable on a test Windows profile before publishing. Attach
 `BingWallpaper-win-x64.exe` from the publish output to the GitHub release. Use the tag `v<Version>`, for example
 `v2.9.2`, and mark the release as the latest stable release. The app uses that release to check for updates. Before it
 installs an update, it checks the file size and SHA-256 digest from GitHub and matches the executable version to the tag.
+
+[otel-logs]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
+[otel-http]: https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/

@@ -10,14 +10,16 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using NLog.Config;
-using NLog.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Formatting.Json;
 
 namespace BingWallpaper;
 
 public partial class App : Application
 {
     private readonly WindowsInstallation installation = new();
+    private Logger _fileLogger;
 
     public static IServiceProvider ServiceProvider { get; private set; }
 
@@ -53,8 +55,16 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        installation.Dispose();
-        base.OnExit(e);
+        try
+        {
+            installation.Dispose();
+            base.OnExit(e);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.UnhandledException -= CurrentDomain_UnhandledException;
+            _fileLogger?.Dispose();
+        }
     }
 
     protected void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
@@ -62,7 +72,8 @@ public partial class App : Application
         var logger = ServiceProvider.GetRequiredService<ILogger<App>>();
 
         var ex = (Exception)e.ExceptionObject;
-        logger.LogError(ex, "Unhandled Exception");
+        logger.LogError(ex, "BingWallpaper encountered an unexpected error. {FailureReason}",
+            ex.GetBaseException().Message);
     }
 
     private void ConfigureServices(ServiceCollection services)
@@ -78,14 +89,20 @@ public partial class App : Application
         });
         services.AddSingleton(installation);
 
-        services.AddLogging(logBuilder =>
+        var logDirectory = Path.Combine(
+            WindowsInstallation.IsInstalled ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory, "Logs");
+        _fileLogger = new LoggerConfiguration()
+            .MinimumLevel.Warning()
+            .Enrich.WithProperty("service.name", nameof(BingWallpaper))
+            .Enrich.WithProperty("service.version", typeof(App).Assembly.GetName().Version.ToString(3))
+            .WriteTo.File(new JsonFormatter(renderMessage: true), Path.Combine(logDirectory, "BingWallpaper-.jsonl"),
+                rollingInterval: RollingInterval.Day, shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
+            .CreateLogger();
+
+        services.AddLogging(logging =>
         {
-            using var configReader = new StreamReader(typeof(App).Assembly.GetManifestResourceStream("NLog.config"));
-            var config = new XmlLoggingConfiguration(configReader);
-            config.Variables["logDirectory"] = Path.Combine(
-                WindowsInstallation.IsInstalled ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory, "Logs");
-            logBuilder.ClearProviders();
-            logBuilder.AddNLog(config);
+            logging.ClearProviders();
+            logging.AddSerilog(_fileLogger);
         });
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();

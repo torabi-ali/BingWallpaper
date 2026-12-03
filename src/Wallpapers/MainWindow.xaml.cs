@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         UpdatesButton.IsEnabled = false;
         UpdatesButton.Content = "Checking for updates…";
 
+        var stage = "checking GitHub for a release";
         try
         {
             var updater = App.ServiceProvider.GetRequiredService<ReleaseUpdates>();
@@ -43,16 +44,21 @@ public partial class MainWindow : Window
             }
 
             UpdatesButton.Content = "Downloading update…";
+            stage = "downloading and verifying the release";
             await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
 
             UpdatesButton.Content = "Finishing wallpaper downloads…";
+            stage = "waiting for wallpaper downloads";
             await ((MainViewModel)DataContext).Initialization;
+            stage = "starting the installer";
             App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
             Application.Current.Shutdown();
         }
         catch (Exception ex)
         {
-            App.ServiceProvider.GetRequiredService<ILogger<MainWindow>>().LogError(ex, "Unable to update BingWallpaper.");
+            App.ServiceProvider.GetRequiredService<ILogger<MainWindow>>().LogError(ex,
+                "Could not update BingWallpaper while {UpdateStage}. {FailureReason}",
+                stage, ex.GetBaseException().Message);
             MessageBox.Show(this, $"Unable to update BingWallpaper.\n\n{ex.Message}",
                 "BingWallpaper updates", MessageBoxButton.OK, MessageBoxImage.Error);
         }

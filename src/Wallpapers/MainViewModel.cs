@@ -60,7 +60,8 @@ public class MainViewModel : BaseViewModel
         catch (Exception ex)
         {
             MessageQueue.Enqueue("Error while loading images.");
-            logger.LogError(ex, "Error while loading images.");
+            logger.LogError(ex, "Could not load saved wallpapers from the local database. {FailureReason}",
+                ex.GetBaseException().Message);
         }
 
         try
@@ -70,7 +71,8 @@ public class MainViewModel : BaseViewModel
         catch (Exception ex)
         {
             MessageQueue.Enqueue("Error while downloading new images.");
-            logger.LogError(ex, "Error while downloading new images.");
+            logger.LogError(ex, "Could not finish loading new wallpapers. {FailureReason}",
+                ex.GetBaseException().Message);
         }
     }
 
@@ -134,14 +136,22 @@ public class MainViewModel : BaseViewModel
                 MessageQueue.Clear();
                 MessageQueue.Enqueue("Downloading New Wallpapers ...");
 
-                await Task.Run(async () =>
+                ImageInfo image;
+                try
                 {
-                    var image = await bingDownloaderService.GetBingImageAsync(i);
-                    if (image is not null)
-                    {
-                        Application.Current.Dispatcher.Invoke(delegate { Images.Add(image); });
-                    }
-                });
+                    image = await bingDownloaderService.GetBingImageAsync(i);
+                }
+                catch (Exception)
+                {
+                    // The downloader logs the failed step. Tell the user and stop this download pass.
+                    MessageQueue.Enqueue("Error while downloading new images.");
+                    return;
+                }
+
+                if (image is not null)
+                {
+                    Application.Current.Dispatcher.Invoke(delegate { Images.Add(image); });
+                }
             }
 
             SortImages();

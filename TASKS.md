@@ -32,25 +32,6 @@
 
 ## Open
 
-### T-001 Replace NLog with Serilog
-
-- **Task** — Register Serilog as the file logging provider for `Microsoft.Extensions.Logging`.
-  Keep application code on `ILogger<T>` and configure the provider in `App`.
-- **Start with** — [App.xaml.cs](src/App.xaml.cs), [NLog.config](src/NLog.config),
-  and the `ILogger` calls in `src/Wallpapers/`.
-- **Completion criteria**
-  - [ ] Remove the NLog package, configuration file, embedded resource, and setup code. Update
-    logging references in the README and development guide.
-  - [ ] Retain the `Logs` folder beside the executable for development and under
-    `%LOCALAPPDATA%\BingWallpaper` for installed runs. Keep daily rolling files, with `Warning`
-    as the default application level. Log timestamps with an offset, levels, source categories,
-    rendered messages, structured properties, and exception details when present.
-  - [ ] Use named placeholders for values at log call sites and pass exceptions to the logger.
-    Verify that a failed download writes one entry with the exception and source category and
-    that the entry is still present after the app exits.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-002 Upgrade to .NET 10 LTS
 
 - **Task** — Retarget the WPF app to `net10.0-windows`. Update the EF Core packages and
@@ -230,6 +211,34 @@
 - **Blocked by** — None
 
 ## Done
+
+### T-001 Replace NLog with Serilog
+
+- **Task** — Register Serilog as the file logging provider for `Microsoft.Extensions.Logging`.
+  Keep application code on `ILogger<T>` and configure the provider in `App`.
+- **Start with** — [App.xaml.cs](src/App.xaml.cs), the former `src/NLog.config` file, and the
+  `ILogger` calls in `src/Wallpapers/`.
+- **Completion criteria**
+  - [x] Remove the NLog package, configuration file, embedded resource, and setup code. Update
+    logging references in the README and development guide.
+  - [x] Retain the `Logs` folder beside the executable for development and under
+    `%LOCALAPPDATA%\BingWallpaper` for installed runs. Keep daily rolling files, with `Warning`
+    as the default application level. Log timestamps with an offset, levels, source categories,
+    rendered messages, structured properties, and exception details when present.
+  - [x] Use named placeholders for values at log call sites and pass exceptions to the logger.
+    Verify that a failed download writes one entry with the exception and source category and
+    that the entry is still present after the app exits.
+  - [x] Make failure records useful for troubleshooting. Include the operation and cause in the
+    rendered message and keep fields that an OpenTelemetry exporter can map.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — Serilog writes daily JSON logs through `ILogger<T>` with a readable failure message,
+  structured fields, and exception details.
+- **Verification** — Debug and Release builds passed. A Windows smoke test checked HTTP errors,
+  an unreachable network, missing archive data, and a denied file write. Each failure left one
+  record with its cause and exception after shutdown. The test also checked the service fields,
+  numeric HTTP status, timestamp offset, and lack of entries for success and duplicate images.
+  The installed log path was checked in code. The app was run from a build output folder.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview

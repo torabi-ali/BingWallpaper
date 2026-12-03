@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Xml.Serialization;
@@ -18,64 +19,65 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
 
     public async Task<ImageInfo> GetBingImageAsync(int index)
     {
-        var apiAddress = $"/HPImageArchive.aspx?format=xml&idx={index}&n=1&mkt=en-US";
-        var httpClient = httpClientFactory.CreateClient("Default");
-        var xmlResponse = await httpClient.GetAsync(apiAddress);
-        if (!xmlResponse.IsSuccessStatusCode)
+        var createdOn = DateTime.Today.AddDays(-index);
+        var stage = "requesting the Bing wallpaper list";
+        try
         {
-            throw new Exception($"Error while downloading the xml file from {apiAddress}");
-        }
+            var apiAddress = $"/HPImageArchive.aspx?format=xml&idx={index}&n=1&mkt=en-US";
+            using var httpClient = httpClientFactory.CreateClient("Default");
+            using var xmlResponse = await httpClient.GetAsync(apiAddress);
+            xmlResponse.EnsureSuccessStatusCode();
 
-        using var xmlContentStream = await xmlResponse.Content.ReadAsStreamAsync();
-        var serializer = new XmlSerializer(typeof(BingImagesDto));
-        if (serializer.Deserialize(xmlContentStream) is not BingImagesDto bingImages)
-        {
-            throw new Exception($"Error while deserializing {apiAddress}");
-        }
+            stage = "reading the Bing wallpaper list";
+            using var xmlContentStream = await xmlResponse.Content.ReadAsStreamAsync();
+            var serializer = new XmlSerializer(typeof(BingImagesDto));
+            if (serializer.Deserialize(xmlContentStream) is not BingImagesDto { Image: { } metadata }
+                || string.IsNullOrWhiteSpace(metadata.Url))
+            {
+                throw new InvalidDataException("Bing returned a wallpaper list without an image URL.");
+            }
 
-        var createdOn = DateTime.Today.AddDays(-1 * index);
-        var fileName = $"{createdOn:yyyy-MM-dd}.jpg";
-        var filePath = Path.Combine(settings.BasePath, fileName);
-        var image = new ImageInfo
-        {
-            Name = fileName,
-            Path = filePath,
-            Headline = bingImages.Image.Headline,
-            Url = bingImages.Image.Url,
-            Copyright = bingImages.Image.Copyright,
-            CreatedOn = createdOn
-        };
+            stage = "checking saved wallpaper history";
+            if (await applicationDbContext.Images.AnyAsync(image => image.Url.Equals(metadata.Url)))
+            {
+                return null;
+            }
 
-        var exists = await applicationDbContext.Images.AnyAsync(p => p.Url.Equals(image.Url));
-        if (!exists)
-        {
+            var fileName = $"{createdOn:yyyy-MM-dd}.jpg";
+            stage = "preparing the wallpaper file path";
+            var image = new ImageInfo
+            {
+                Name = fileName,
+                Path = Path.Combine(settings.BasePath, fileName),
+                Headline = metadata.Headline,
+                Url = metadata.Url,
+                Copyright = metadata.Copyright,
+                CreatedOn = createdOn
+            };
+
+            stage = "saving wallpaper history";
             applicationDbContext.Images.Add(image);
             await applicationDbContext.SaveChangesAsync();
 
-            logger.LogInformation("Image added with url: {imageUrl}", image.Url);
+            stage = "requesting the image from Bing";
+            using var fileResponse = await httpClient.GetAsync(image.Url);
+            fileResponse.EnsureSuccessStatusCode();
+
+            using var fileContentStream = await fileResponse.Content.ReadAsStreamAsync();
+            stage = "writing the image file";
+            using var stream = new FileStream(image.Path, FileMode.Create, FileAccess.Write, FileShare.None);
+            await fileContentStream.CopyToAsync(stream);
+            return image;
         }
-        else
+        catch (Exception ex)
         {
-            logger.LogInformation("Image already exists with url: {imageUrl}", image.Url);
-            return null;
+            using var scope = ex is HttpRequestException { StatusCode: { } status }
+                ? logger.BeginScope(new Dictionary<string, object> { ["http.response.status_code"] = (int)status })
+                : null;
+            logger.LogError(new EventId(1001, "WallpaperDownloadFailed"), ex,
+                "Could not download the Bing wallpaper for {WallpaperDate} while {DownloadStage}. {FailureReason}",
+                createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stage, ex.GetBaseException().Message);
+            throw;
         }
-
-        await DownloadBingImageAsync(bingImages.Image.Url, filePath);
-
-        return image;
-    }
-
-    private async Task DownloadBingImageAsync(string imageUrl, string imagePath)
-    {
-        var httpClient = httpClientFactory.CreateClient("Default");
-        var fileResponse = await httpClient.GetAsync(imageUrl);
-        if (!fileResponse.IsSuccessStatusCode)
-        {
-            throw new Exception($"Error while downloading the image from {imageUrl}");
-        }
-
-        using var fileContentStream = await fileResponse.Content.ReadAsStreamAsync();
-        using var stream = new FileStream(imagePath, FileMode.Create, FileAccess.Write, FileShare.None);
-        await fileContentStream.CopyToAsync(stream);
     }
 }

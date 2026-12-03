@@ -38,7 +38,7 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 * .NET 9
 * SQLite
 * MaterialUI
-* NLog
+* Serilog
 
 ## Install and update
 
@@ -51,6 +51,9 @@ Select **Check for updates** in BingWallpaper to download and install a newer re
 If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
 history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
 the old version from Windows.
+
+If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` and read the
+`RenderedMessage` field. See the [logging guide](docs/development.md#logging).
 
 ## Repository layout
 
