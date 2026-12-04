@@ -16,6 +16,12 @@ and wallpaper changes.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
+- Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
+  make the file invalid JSON and select **Save**. Restore the valid file, open it for reading with
+  `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each
+  failure, check that Settings shows an error, stays open with the edits, and keeps the file and
+  active settings intact. Close the stream and save again. Check that the edits take effect,
+  including the Windows startup choice, and that Settings closes.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.

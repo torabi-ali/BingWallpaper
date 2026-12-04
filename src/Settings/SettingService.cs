@@ -20,26 +20,22 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
 
     public ApplicationSettings LoadData()
     {
+        if (!File.Exists(userSettingsPath))
+        {
+            ImportLegacySettings();
+        }
+
         using var configuration = new ConfigurationManager();
         using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json")
             ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
-        configuration.AddJsonStream(defaults);
+        configuration.AddJsonStream(defaults).AddJsonFile(userSettingsPath, optional: true);
 
-        if (!File.Exists(userSettingsPath))
-        {
-            ImportLegacySettings(BindSettings(configuration));
-        }
-
-        configuration.AddJsonFile(userSettingsPath, optional: true);
-        var settings = BindSettings(configuration);
+        var settings = configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
+            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
         ValidateBasePath(settings);
         settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
         return settings;
     }
-
-    private static ApplicationSettings BindSettings(IConfiguration configuration) =>
-        configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
-            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
 
     public void SaveData(ApplicationSettings applicationSettings)
     {
@@ -50,7 +46,8 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         {
             using var file = new FileStream(userSettingsPath, FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete);
-            document = JsonNode.Parse(file, NodeOptions, ReadOptions) as JsonObject
+            using var reader = new StreamReader(file);
+            document = JsonNode.Parse(reader.ReadToEnd(), NodeOptions, ReadOptions) as JsonObject
                 ?? throw new JsonException("The settings file must contain a JSON object.");
         }
         catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -58,23 +55,21 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
             document = new JsonObject(NodeOptions);
         }
 
-        var section = document[SettingsSection] as JsonObject;
-        if (section is null)
+        if (document[SettingsSection] is null)
         {
-            section = new JsonObject(NodeOptions);
-            document[SettingsSection] = section;
+            document[SettingsSection] = new JsonObject(NodeOptions);
         }
 
-        // The non-null settings record serializes as a JSON object.
-        foreach (var (key, value) in JsonSerializer.SerializeToNode(applicationSettings)!.AsObject())
-        {
-            section[key] = value?.DeepClone();
-        }
+        var section = document[SettingsSection] as JsonObject
+            ?? throw new JsonException("The ApplicationSettings section must be a JSON object.");
+        section[nameof(ApplicationSettings.RunOnStartup)] = applicationSettings.RunOnStartup;
+        section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
+        section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
 
         WriteSettings(document, overwrite: true);
     }
 
-    private void ImportLegacySettings(ApplicationSettings settings)
+    private void ImportLegacySettings()
     {
         var legacy = dbContext.Settings.AsNoTracking().ToDictionary(setting => setting.Key, setting => setting.Value);
         if (legacy.Count == 0)
@@ -82,27 +77,26 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
             return;
         }
 
+        var overrides = new JsonObject();
         if (bool.TryParse(legacy.GetValueOrDefault(nameof(ApplicationSettings.RunOnStartup)), out var runOnStartup))
         {
-            settings.RunOnStartup = runOnStartup;
+            overrides[nameof(ApplicationSettings.RunOnStartup)] = runOnStartup;
         }
 
         if (int.TryParse(legacy.GetValueOrDefault(nameof(ApplicationSettings.InitialLoadingImageCount)), out var count))
         {
-            settings.InitialLoadingImageCount = count;
+            overrides[nameof(ApplicationSettings.InitialLoadingImageCount)] = count;
         }
 
         var basePath = legacy.GetValueOrDefault(nameof(ApplicationSettings.BasePath));
         if (!string.IsNullOrWhiteSpace(basePath))
         {
-            settings.BasePath = basePath;
+            overrides[nameof(ApplicationSettings.BasePath)] = basePath;
         }
 
         try
         {
-            // The object that wraps the settings also serializes as a JSON object.
-            WriteSettings(JsonSerializer.SerializeToNode(new { ApplicationSettings = settings })!.AsObject(),
-                overwrite: false);
+            WriteSettings(new JsonObject { [SettingsSection] = overrides }, overwrite: false);
         }
         catch (IOException) when (File.Exists(userSettingsPath))
         {

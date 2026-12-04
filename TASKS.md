@@ -32,6 +32,8 @@
 
 ## Open
 
+## Done
+
 ### T-010 Align application settings with Microsoft configuration APIs
 
 - **Task** — Simplify typed settings loading and validation in `SettingService`. Use the
@@ -42,21 +44,25 @@
   [SettingViewModel.cs](src/Settings/SettingViewModel.cs), and the
   [embedded defaults](src/appsettings.json).
 - **Completion criteria**
-  - [ ] Use a consistent binding path for the typed `ApplicationSettings` section. Verify that
+  - [x] Use a consistent binding path for the typed `ApplicationSettings` section. Verify that
     embedded defaults fill missing keys, user JSON takes precedence, and legacy SQLite settings
     import when the user file is absent. Preserve path validation and environment variable
     expansion.
-  - [ ] Update known settings in `%LOCALAPPDATA%\BingWallpaper\appsettings.json`.
+  - [x] Update known settings in `%LOCALAPPDATA%\BingWallpaper\appsettings.json`.
     Preserve unrelated sections and unknown keys. Write to a temporary file in the same folder
     before replacing the target. Verify that a save and reload returns the edited values.
-  - [ ] With Settings open, test a malformed file and a failed write. Verify that Save reports
+  - [x] With Settings open, test a malformed file and a failed write. Verify that Save reports
     the error, keeps the file intact, and leaves the active settings in effect. A successful save
     applies the edits, including the startup choice. Extend the settings tests if T-008 exists,
     or use a test Windows profile.
-- **Status** — Open
+- **Status** — Done
 - **Blocked by** — None
-
-## Done
+- **Result** — The JSON provider binds defaults, user overrides, and imported legacy settings in
+  one pass, and Save preserves other JSON keys and sections when it replaces the user file.
+- **Verification** — Debug and Release builds passed with zero warnings. All 58 tests passed in both
+  configurations. An isolated WPF check used the Settings window to save against malformed and locked
+  files, then confirmed that a retry saved the edits and passed the startup choice to the apply
+  callback. The check used temporary files and left the Windows startup registry entry untouched.
 
 ### T-001 Replace NLog with Serilog
 

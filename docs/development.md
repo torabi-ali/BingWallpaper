@@ -32,8 +32,9 @@ Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.
 
 - Wallpaper tests cover history order and paging, download scheduling, file and database writes,
   duplicate images, failed downloads, and retries.
-- Settings tests cover defaults, legacy import, JSON overrides, failed writes, and the Save and
-  Close commands.
+- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. They also check
+  that Save applies edits after a successful write and keeps Settings open when the file is
+  malformed or locked.
 - Update and installer tests cover release selection, asset verification, interrupted downloads,
   executable replacement and rollback, and legacy database copy.
 
@@ -57,6 +58,10 @@ put its directory first on `PATH` before starting VS Code.
 defaults in the app. The Settings window saves changes to
 `%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
 the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
+
+Save updates the known settings and preserves other JSON keys and sections. Save reports an error
+if the app cannot read or replace the file. The Settings window stays open and the app continues
+to use the active settings.
 
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.

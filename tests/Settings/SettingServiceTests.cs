@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -78,6 +79,33 @@ public class SettingServiceTests
     }
 
     [TestMethod]
+    public void LoadDataImportsValidLegacyValuesAndUsesDefaultsForOtherKeys()
+    {
+        using var dbContext = _workspace.CreateDbContext();
+        dbContext.Database.Migrate();
+        const string legacyPath = @"%USERPROFILE%\LegacyWallpapers";
+        dbContext.Settings.AddRange(
+            new Setting { Key = nameof(ApplicationSettings.InitialLoadingImageCount), Value = "invalid" },
+            new Setting { Key = nameof(ApplicationSettings.BasePath), Value = legacyPath });
+        dbContext.SaveChanges();
+        var service = new SettingService(dbContext, SettingsPath);
+
+        var settings = service.LoadData();
+
+        Assert.AreEqual(new ApplicationSettings
+        {
+            RunOnStartup = true,
+            InitialLoadingImageCount = 10,
+            BasePath = Environment.ExpandEnvironmentVariables(legacyPath)
+        }, settings);
+        using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+        var overrides = document.RootElement.GetProperty(nameof(ApplicationSettings));
+        Assert.AreEqual(legacyPath, overrides.GetProperty(nameof(ApplicationSettings.BasePath)).GetString());
+        Assert.HasCount(1, overrides.EnumerateObject());
+        Assert.AreEqual(settings, service.LoadData());
+    }
+
+    [TestMethod]
     public void LoadDataUsesJsonBeforeLegacyAndFillsMissingKeys()
     {
         using var dbContext = _workspace.CreateDbContext();
@@ -100,11 +128,16 @@ public class SettingServiceTests
     {
         using var dbContext = _workspace.CreateDbContext();
         File.WriteAllText(SettingsPath, """
-            { "applicationsettings": { "basepath": "old", "FutureOption": true }, "Other": { "Value": 42 } }
-            """);
+            {
+                // This file was edited outside the app.
+                "applicationsettings": { "basepath": "old", "FutureOption": true },
+                "Other": { "Value": 42 },
+            }
+            """, Encoding.Unicode);
         var service = new SettingService(dbContext, SettingsPath);
         var settings = new ApplicationSettings { BasePath = _workspace.GetPath("Wallpapers") };
 
+        Assert.AreEqual("old", service.LoadData().BasePath);
         service.SaveData(settings);
 
         using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
@@ -114,10 +147,12 @@ public class SettingServiceTests
     }
 
     [TestMethod]
-    public void SaveDataLeavesMalformedFileIntact()
+    [DataRow("{ \"ApplicationSettings\": ")]
+    [DataRow("[]")]
+    [DataRow("{ \"ApplicationSettings\": [{ \"FutureOption\": true }] }")]
+    public void SaveDataLeavesMalformedFileIntact(string malformed)
     {
         using var dbContext = _workspace.CreateDbContext();
-        const string malformed = "{ \"ApplicationSettings\": ";
         File.WriteAllText(SettingsPath, malformed);
         var service = new SettingService(dbContext, SettingsPath);
 
@@ -153,5 +188,15 @@ public class SettingServiceTests
 
         Assert.ThrowsExactly<ArgumentException>(() => service.SaveData(new ApplicationSettings { BasePath = " " }));
         Assert.IsFalse(File.Exists(SettingsPath));
+    }
+
+    [TestMethod]
+    public void LoadDataRejectsBlankWallpaperPath()
+    {
+        using var dbContext = _workspace.CreateDbContext();
+        File.WriteAllText(SettingsPath, """{ "ApplicationSettings": { "BasePath": " " } }""");
+        var service = new SettingService(dbContext, SettingsPath);
+
+        Assert.ThrowsExactly<ArgumentException>(() => service.LoadData());
     }
 }
