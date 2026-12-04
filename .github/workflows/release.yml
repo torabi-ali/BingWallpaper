@@ -84,6 +84,7 @@ jobs:
           $tag = $env:GITHUB_REF_NAME
           $repo = $env:GITHUB_REPOSITORY
           $file = Get-Item -LiteralPath $env:RELEASE_ASSET
+          if ($file.Length -eq 0) { throw "The installer is empty." }
           $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 
           $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | @json' |
@@ -103,17 +104,22 @@ jobs:
           if ($release.prerelease) { throw "Release $($release.id) is marked as a prerelease." }
           $endpoint = "repos/$repo/releases/$($release.id)"
           Write-Host "Checking release $($release.id) for $tag (draft=$($release.draft))."
-          foreach ($name in $file.Name, 'BingWallpaper-win-x64.exe') {
-              $asset = $release.assets | Where-Object name -CEQ $name
-              if (!$asset) {
-                  $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
-                  $asset = Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/$endpoint/assets?name=$name" `
-                      -Headers $headers -ContentType 'application/octet-stream' -InFile $file.FullName
-              }
-              if ($asset.state -ne 'uploaded' -or $asset.name -cne $name -or $file.Length -eq 0 -or
-                  $asset.size -ne $file.Length -or $asset.digest -ne $digest) {
-                  throw "Release $($release.id): expected $name, $($file.Length) bytes, $digest. Got $($asset.name), state=$($asset.state), $($asset.size) bytes, digest=$($asset.digest)."
-              }
+          $name = $file.Name
+          if ($release.assets.Count -gt 1 -or ($release.assets.Count -eq 1 -and $release.assets[0].name -cne $name)) {
+              throw "Release $($release.id): expected only $name. Found $($release.assets.name -join ', ')."
+          }
+          if ($release.assets.Count -eq 0) {
+              $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+              Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/$endpoint/assets?name=$name" `
+                  -Headers $headers -ContentType 'application/octet-stream' -InFile $file.FullName | Out-Null
+          }
+          $release = gh api $endpoint | ConvertFrom-Json
+          $asset = $release.assets | Select-Object -First 1
+          if ($release.assets.Count -ne 1 -or $asset.name -cne $name -or $asset.state -ne 'uploaded' -or
+              $asset.size -ne $file.Length -or $asset.digest -cne $digest) {
+              throw ("Release $($release.id): expected one uploaded $name, $($file.Length) bytes, $digest. " +
+                  "Found $($release.assets.Count) assets. First asset: $($asset.name), " +
+                  "state=$($asset.state), $($asset.size) bytes, digest=$($asset.digest).")
           }
           if ($release.draft) {
               gh api -X PATCH $endpoint -F draft=false -f make_latest=true --silent

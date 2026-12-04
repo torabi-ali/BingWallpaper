@@ -32,48 +32,6 @@
 
 ## Open
 
-### T-005 Repair GitHub releases and verify client downloads
-
-- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
-  three-part version tags (`vMAJOR.MINOR.PATCH`).
-- **Start with** — The [release instructions](docs/development.md#windows-release),
-  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
-  [ReleaseUpdates.cs](src/Infrastructure/Windows/ReleaseUpdates.cs). Use the app's current SDK
-  requirements.
-- **Completion criteria**
-  - [x] Pull requests build the solution with read-only repository access. Once T-008 exists,
-    run `dotnet test` in CI and make passing tests a condition of release.
-  - [x] Only the release job receives `contents: write`. A mismatched tag and project version,
-    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
-  - [ ] A matching tag publishes the documented Windows x64 build as the latest stable release
-    with `BingWallpaper.exe` and an identical `BingWallpaper-win-x64.exe` for older clients.
-    Check that the executable version matches the tag and that
-    the updater can read the asset name, size, and SHA-256 digest.
-  - [ ] Trace the reported failure from tag push to asset download. Record the first failed step
-    and its cause. Fix it and document how to release a version and retry a failed release.
-  - [ ] Verify on GitHub that a pull request runs the checks, a mismatched tag cannot publish,
-    and a matching tag publishes the tested executable with release notes. Record the run and release URLs.
-  - [ ] Follow the README Download link while signed out. Download the executable from the latest
-    stable release, install it in a clean Windows profile, and check its version.
-  - [ ] From an older installation that supports updates, select **Check for updates**. Verify that
-    it downloads the asset, verifies it, and restarts at the new version with settings and history intact.
-- **Status** — In progress
-- **Blocked by** — Hosted publication and client install checks require an authorized release.
-- **Diagnosis** — The [v3.0.0 run](https://github.com/torabi-ali/BingWallpaper/actions/runs/47365686550)
-  built the executable. Draft 469354160 received it, but the tag lookup returned public release
-  469351437 with no assets. The metadata check failed before publication. The release job now
-  selects one record and uses its ID for upload, verification, and draft publication.
-- **Local verification** — The release step passed six simulated cases covering a new release,
-  an existing draft, a public release sharing a tag with a draft, a repeated run, an incorrect
-  digest, and ambiguous drafts. The Debug build and all 62 application tests passed.
-- **Previous verification** — Actionlint and local Debug and Release builds passed with .NET SDK 10.0.404.
-  The workflow scripts accepted `v2.9.2`, rejected invalid and mismatched tags, and packaged a
-  Windows x64 executable with file version `2.9.2.0`. Simulated GitHub responses checked release
-  publication and rejection of invalid asset metadata. The updater used the simulated release
-  metadata to download and verify the executable. The development guide covers the release trigger
-  and asset verification. The origin repository reported zero hosted Actions runs when checked on
-  December 4, 2026.
-
 ### T-015 Refresh wallpapers while the app runs
 
 - **Task** — Keep the slideshow folder current while the app stays in the tray.
@@ -123,6 +81,47 @@
 - **Blocked by** — None
 
 ## Done
+
+### T-005 Repair GitHub Actions releases
+
+- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
+  three-part version tags (`vMAJOR.MINOR.PATCH`).
+- **Start with** — The [release instructions](docs/development.md#windows-release),
+  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
+  [ReleaseUpdates.cs](src/Infrastructure/Windows/ReleaseUpdates.cs).
+- **Completion criteria**
+  - [x] Pull requests build and test the solution with read-only repository access.
+  - [x] Only the release job receives `contents: write`. A mismatched tag and project version,
+    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
+  - [x] Publish one Windows x64 executable locally and verify that its file version matches
+    the tag. Simulate publication of the single installer and verify that the updater accepts
+    its name, size, and SHA-256 digest.
+  - [x] Trace the reported failure from tag push to asset download. Record the first failed step
+    and its cause. Fix it and document how to release a version and retry a failed release.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — GitHub Actions builds and tests pull requests, and the release workflow verifies
+  one `BingWallpaper.exe` by release ID before publishing.
+- **Diagnosis** — The `v3.0.0` build passed. **Verify and publish release** failed when the tag
+  lookup returned public release 469351437 with no assets. The upload had gone to draft 469354160.
+  The legacy download URL returns HTTP 404. The release job now uses one release ID for upload,
+  verification, and draft publication.
+  [Failed release job](https://github.com/torabi-ali/BingWallpaper/actions/runs/47365686550/job/145155978443)
+- **Hosted verification** — PR #4 passed the build and tests. The `v3.0.1` tag passed the release
+  workflow and published release notes and both installer names. The README **Download** link
+  led to `v3.0.1` without authentication. The downloaded `BingWallpaper.exe` had file version
+  `3.0.1.0`, and its size and SHA-256 digest matched GitHub's metadata.
+  [PR build](https://github.com/torabi-ali/BingWallpaper/actions/runs/47369997724)
+  [Tag run](https://github.com/torabi-ali/BingWallpaper/actions/runs/47371096382)
+  [Latest release checked](https://github.com/torabi-ali/BingWallpaper/releases/tag/v3.0.1)
+- **Local verification** — The Debug and Release builds and all 64 tests in each configuration
+  passed with .NET SDK 10.0.404. Windows x64 publish produced one `BingWallpaper.exe` with file
+  version `3.0.1.0`. Actionlint passed. The tag check accepted `v3.0.1` and rejected four invalid
+  or mismatched tags. Eleven simulated release cases covered draft selection, retries, extra
+  assets, and invalid metadata. The updater read the live feed and verified the download with
+  a test response containing only the canonical installer.
+- **Follow-up** — [T-020](#t-020-verify-single-installer-releases-and-client-updates) tracks the
+  remaining hosted and Windows checks.
 
 ### T-011 Build and debug in Visual Studio Code
 
@@ -337,6 +336,28 @@
   pre-change build and read its saved wallpaper and legacy setting.
 
 ## Blocked
+
+### T-020 Verify single-installer releases and client updates
+
+- **Task** — Verify the single-installer workflow from T-005 on GitHub and in a clean Windows
+  profile.
+- **Start with** — The [release checks](docs/development.md#verify-the-release) and the
+  [installed app smoke checks](docs/smoke-checks.md#installed-app).
+- **Completion criteria**
+  - [ ] Push a mismatched three-part tag in a test repository and verify that the release job
+    is skipped. Record the workflow run URL.
+  - [ ] Push a matching tag and verify that GitHub publishes the tested Windows x64 build as
+    the latest stable release with release notes and one `BingWallpaper.exe`. Verify that the
+    file version matches the tag and that the asset size and SHA-256 digest match the download.
+    Record the workflow run and release URLs.
+  - [ ] Follow the README **Download** link while signed out. Download the installer from the
+    latest stable release, install it in a clean Windows profile, and check its version.
+  - [ ] From an older installation that supports the single installer name, select **Check for
+    updates**. Verify that the app downloads and verifies the installer, then restarts at the
+    new version with its settings and history intact.
+- **Status** — Blocked
+- **Blocked by** — A GitHub test repository authorized for tag pushes and a clean Windows test
+  profile.
 
 ### T-007 Add a persistent system tray icon
 

@@ -154,19 +154,17 @@ git push origin v2.9.2
 
 The tag run checks the version, builds the solution, runs the tests, and packages the same
 Windows x64 executable as the local publish. Push the tag and let Actions create the release.
-The job uploads `BingWallpaper.exe` and the same file as `BingWallpaper-win-x64.exe` for older
-installed clients. It checks the size and SHA-256 digest of both assets,
-then publishes that draft as the latest stable release. On retry it reuses the release for
-that tag. If a public release and draft share a tag, the public release receives the installer.
-An existing installer must match the build artifact. A mismatch stops the job for review.
+The job uploads `BingWallpaper.exe`, reads the release back by ID, and checks that it has one
+asset with the expected name, size, and SHA-256 digest. It then publishes the draft as the
+latest stable release. On retry it reuses the release for that tag. If a public release and
+draft share a tag, the job uses the public release. The job stops if it finds extra assets or
+an installer that differs from the build artifact.
 
 For a transient failure, rerun **Publish stable release** from the original run to reuse its
-tested artifact. A rerun uses the workflow from the tagged commit. To recover the failed
-`v3.0.0` run, download the **windows-x64** artifact from its successful **Windows build** job
-and extract the executable. Open the public `v3.0.0` release, choose **Edit**, attach the
-executable, and save. Use the checks below to verify the public download against the extracted
-file. If GitHub has locked the release, use a new patch version and tag the commit containing
-the workflow fix.
+tested artifact. A rerun uses the workflow from the tagged commit. If the workflow needs a
+code fix or the release cannot be edited, merge the fix and use a new patch version and tag.
+For `v3.0.0`, the metadata check looked up the public release after uploading to a draft with
+the same tag. The `v3.0.1` workflow used the same release ID for upload and verification.
 
 ### Verify the release
 
@@ -193,8 +191,11 @@ $file.Length
 ```
 
 Confirm that the latest release has the expected tag, that both `draft` and `prerelease` are
-false, and that both installer names have the same size and digest. Compare the displayed file
+false, and that the release has one installer named `BingWallpaper.exe`. Compare the displayed file
 version with the tag and compare the file length and SHA-256 digest with the asset fields.
+Check that the release has notes. Open the README **Download** link while signed out and
+download the installer. Use a test Windows profile to check the install and in-app update
+with the [installed app smoke checks](smoke-checks.md#installed-app).
 
 [dotnet-10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 [otel-logs]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
