@@ -69,6 +69,9 @@ the BingWallpaper icon in the system tray to reopen the window. Right-click the 
 While BingWallpaper runs, it checks for new wallpapers every five minutes and retries failed
 downloads automatically.
 
+If the wallpapers folder is unavailable when BingWallpaper starts, the app shows the path and
+offers to open **Settings**. Save a usable **Base Path**. The next download uses that folder.
+
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.
 Windows saves this choice. [Microsoft taskbar guidance][taskbar]

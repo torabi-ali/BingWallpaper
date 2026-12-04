@@ -32,16 +32,6 @@
 
 ## Open
 
-### T-016 Open Settings when the wallpaper folder is unavailable
-
-- **Task** — Let the user recover when the configured drive or folder is unavailable at startup.
-- **Start with** — `src/Program.cs`.
-- **Completion criteria**
-  - [ ] Start with an unavailable folder. Verify the app opens, identifies the folder, and lets the user open Settings.
-  - [ ] Select a usable folder and verify that the next download writes there.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-017 Continue catch-up after an unavailable Bing image
 
 - **Task** — Download newer wallpapers when Bing cannot serve an older archive image.
@@ -71,6 +61,24 @@
 - **Blocked by** — None
 
 ## Done
+
+### T-016 Open Settings when the wallpaper folder is unavailable
+
+- **Task** — Let the user recover when the configured drive or folder is unavailable at startup.
+- **Start with** — `src/Program.cs`.
+- **Completion criteria**
+  - [x] Start with an unavailable folder. Verify the app opens, identifies the folder, and lets the user open Settings.
+  - [x] Select a usable folder and verify that the next download writes there.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — BingWallpaper opens when it cannot prepare the configured folder and offers to
+  open Settings so the user can save a usable path for the next download.
+- **Verification** — Debug and Release builds passed without warnings. All 68 tests passed in
+  each configuration. An isolated Windows smoke check covered an existing file in place of the
+  folder, an unavailable drive, and a folder the app could create. It verified both warning
+  choices and confirmed that saving a usable path led to one JPEG and one history entry on the
+  next refresh. The check used temporary settings and history, simulated Bing responses, and a
+  shorter refresh interval.
 
 ### T-015 Refresh wallpapers while the app runs
 

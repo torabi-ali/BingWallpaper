@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security;
 using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Threading;
@@ -32,6 +33,9 @@ public partial class App : Application
             new FrameworkPropertyMetadata(language));
         base.OnStartup(e);
 
+        var wallpaperPath = _services.GetRequiredService<ApplicationSettings>().BasePath;
+        var wallpaperFolderReady = TryPrepareWallpaperFolder(wallpaperPath);
+
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -49,6 +53,13 @@ public partial class App : Application
         _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
         _wallpaperRefreshTimer.Start();
         window.Show();
+
+        if (!wallpaperFolderReady && MessageBox.Show(window,
+                $"The wallpapers folder is unavailable.\n\n{wallpaperPath}\n\nOpen Settings to choose another folder?",
+                "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+        {
+            ShowSettings();
+        }
     }
 
     internal async Task ExitAsync(Action? prepareExit = null)
@@ -85,6 +96,22 @@ public partial class App : Application
         var window = Current.Windows.OfType<SettingWindow>().FirstOrDefault()
             ?? ServiceProvider.GetRequiredService<SettingWindow>();
         ShowWindow(window);
+    }
+
+    private bool TryPrepareWallpaperFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or SecurityException)
+        {
+            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
+                "Could not prepare the wallpaper folder {WallpaperPath}. {FailureReason}", path, ex.Message);
+            return false;
+        }
     }
 
     private static void ShowWindow(Window window)

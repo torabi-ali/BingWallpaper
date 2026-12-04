@@ -103,6 +103,48 @@ public class BingDownloaderServiceTests
         Assert.IsEmpty(_logger.Errors);
     }
 
+    [STATestMethod]
+    public async Task RefreshUsesTheWallpaperFolderSavedAfterStartupFailure()
+    {
+        using var db = CreateDatabase();
+        var previous = SavedImage(1);
+        previous.CreatedOn = DateTime.Today.AddDays(-1);
+        db.Images.Add(previous);
+        await db.SaveChangesAsync();
+
+        var unavailablePath = _workspace.GetPath("Unavailable");
+        File.WriteAllText(unavailablePath, "Existing file");
+        var settings = new ApplicationSettings { BasePath = unavailablePath, InitialLoadingImageCount = 5 };
+        var settingService = new SettingService(db, _workspace.GetPath("appsettings.json"));
+        settingService.SaveData(settings);
+        using var handler = new StubHttpMessageHandler(RespondToDownload);
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
+        var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
+            action => action(), _ => { });
+        using var messages = viewModel.MessageQueue;
+
+        await viewModel.Initialization;
+        CollectionAssert.AreEqual(new[] { previous.Id }, viewModel.Images.Select(image => image.Id).ToArray());
+        StringAssert.Contains(_logger.Errors.Single().Message, "writing the image file");
+
+        var replacementPath = _workspace.GetPath("Replacement");
+        var settingsViewModel = new SettingViewModel(settingService, settings, NullLogger<SettingViewModel>.Instance,
+            _ => { }, message => Assert.Fail(message));
+        settingsViewModel.ApplicationSettings.BasePath = replacementPath;
+        settingsViewModel.SaveCommand.Execute(null);
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+
+        Assert.AreEqual(replacementPath, settingService.LoadData().BasePath);
+        var saved = await db.Images.AsNoTracking().SingleAsync(image => image.Url == ImageUrl);
+        Assert.AreEqual(Path.Combine(replacementPath, saved.Name), saved.Path);
+        CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(replacementPath));
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
+        CollectionAssert.AreEqual(new[] { saved.Id, previous.Id },
+            viewModel.Images.Select(image => image.Id).ToArray());
+    }
+
     [TestMethod]
     public async Task GetImagesPagedReturnsNewestFirstAndSkipsEarlierPages()
     {

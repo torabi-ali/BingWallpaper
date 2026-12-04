@@ -50,7 +50,6 @@ internal static class Program
             SetDefaultCulture();
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
             var settings = services.GetRequiredService<ApplicationSettings>();
-            Directory.CreateDirectory(settings.BasePath);
             try
             {
                 settings.ApplyStartup();

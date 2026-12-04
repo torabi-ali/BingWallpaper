@@ -23,9 +23,15 @@ and wallpaper changes.
   failure, check that Settings shows an error, stays open with the edits, and keeps the file and
   active settings intact. Close the stream and save again. Check that the edits take effect,
   including the Windows startup choice, and that Settings closes.
-- Unavailable wallpaper folder. Enter the path of a file in **Base Path** and select **Save**.
-  Check that Settings shows an error, keeps the edits, and leaves the saved settings file intact.
-  Enter a usable folder and save again.
+- Unavailable wallpaper folder. In a test profile with a wallpaper due for download, close the
+  app and set `ApplicationSettings.BasePath` in `appsettings.json` to a folder on a disconnected
+  drive or to the path of an existing file. Start the app. Check that the main window opens and
+  the warning shows the configured path. Select **Yes** to open **Settings**. Try to save the
+  unavailable path and check that Settings shows an error, keeps the edits, and leaves the
+  settings file intact. Save a usable **Base Path**. Within five minutes, check that the new JPEG
+  appears in that folder and the main window shows one history entry for it. Repeat the startup
+  check with the unavailable path and select **No**. Check that the app stays open and the
+  **Settings** button still works.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
