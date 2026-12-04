@@ -131,7 +131,6 @@ this cleanup. The uninstall handoff still uses `cmd.exe` to remove its own helpe
 dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
     -o .\artifacts\windows
-Copy-Item .\artifacts\windows\BingWallpaper.exe .\artifacts\windows\BingWallpaper-win-x64.exe -Force
 ```
 
 Run the published executable on a test Windows profile before you push the release tag. Follow the
@@ -139,8 +138,10 @@ Run the published executable on a test Windows profile before you push the relea
 
 ### GitHub Actions
 
-The [Windows build and release workflow](../.github/workflows/windows.yml) builds pull requests
-on Windows with the .NET 10 SDK and runs the solution tests.
+The [build workflow](../.github/workflows/build.yml) builds and tests pull requests to `main`
+when they are opened, updated, or reopened. It checks the merged commit when a pull request merges.
+Pushing a new `vMAJOR.MINOR.PATCH` tag starts the [release workflow](../.github/workflows/release.yml).
+It builds, tests, and packages the tagged commit, then publishes the Windows installer on GitHub Releases.
 
 After you merge the version change, tag the release commit and push that tag. Use the exact
 project version with a lowercase `v` prefix. For example, use the commands below for version
@@ -152,11 +153,20 @@ git push origin v2.9.2
 ```
 
 The tag run checks the version, builds the solution, runs the tests, and packages the same
-Windows x64 executable as the local publish. The release job creates a draft with
-`BingWallpaper-win-x64.exe`. It compares the asset name, byte count, and SHA-256 digest from
-GitHub with the local file before it publishes the release as the latest stable release. If a
-failed release job leaves a draft, check the failure and remove the unpublished draft before
-you rerun the job.
+Windows x64 executable as the local publish. Push the tag and let Actions create the release.
+The job uploads `BingWallpaper.exe` and the same file as `BingWallpaper-win-x64.exe` for older
+installed clients. It checks the size and SHA-256 digest of both assets,
+then publishes that draft as the latest stable release. On retry it reuses the release for
+that tag. If a public release and draft share a tag, the public release receives the installer.
+An existing installer must match the build artifact. A mismatch stops the job for review.
+
+For a transient failure, rerun **Publish stable release** from the original run to reuse its
+tested artifact. A rerun uses the workflow from the tagged commit. To recover the failed
+`v3.0.0` run, download the **windows-x64** artifact from its successful **Windows build** job
+and extract the executable. Open the public `v3.0.0` release, choose **Edit**, attach the
+executable, and save. Use the checks below to verify the public download against the extracted
+file. If GitHub has locked the release, use a new patch version and tag the commit containing
+the workflow fix.
 
 ### Verify the release
 
@@ -170,7 +180,7 @@ From an empty directory on Windows, use the GitHub CLI to check what the updater
 
 ```powershell
 $repository = 'torabi-ali/BingWallpaper'
-$name = 'BingWallpaper-win-x64.exe'
+$name = 'BingWallpaper.exe'
 $release = gh api "repos/$repository/releases/latest" | ConvertFrom-Json
 $release | Select-Object tag_name, draft, prerelease
 $release.assets | Select-Object name, size, digest
@@ -183,7 +193,7 @@ $file.Length
 ```
 
 Confirm that the latest release has the expected tag, that both `draft` and `prerelease` are
-false, and that its only asset is `BingWallpaper-win-x64.exe`. Compare the displayed file
+false, and that both installer names have the same size and digest. Compare the displayed file
 version with the tag and compare the file length and SHA-256 digest with the asset fields.
 
 [dotnet-10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0

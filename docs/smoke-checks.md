@@ -70,7 +70,7 @@ and wallpaper changes.
 
 ## Installed app
 
-- First install. In a standard Windows user profile, run `BingWallpaper-win-x64.exe` from Downloads
+- First install. In a standard Windows user profile, run `BingWallpaper.exe` from Downloads
   and cancel. Confirm it leaves the app uninstalled. Run it again and confirm. Check that the app
   opens without elevation, appears in Start and Installed apps, and writes its database to
   `%LOCALAPPDATA%\BingWallpaper`. If startup is enabled, verify that it runs the installed

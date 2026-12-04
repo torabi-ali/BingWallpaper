@@ -42,7 +42,7 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 
 ## Install and update
 
-Download and run `BingWallpaper-win-x64.exe` from the [latest release](https://github.com/torabi-ali/BingWallpaper/releases/latest).
+For Windows x64, download and run `BingWallpaper.exe` from the [latest release](https://github.com/torabi-ali/BingWallpaper/releases/latest).
 BingWallpaper installs for your Windows user and opens when the installation finishes. After you exit the app, start it
 again from the Start menu.
 

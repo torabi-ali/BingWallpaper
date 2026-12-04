@@ -1,7 +1,6 @@
-name: Windows build and release
+name: Release
 
 on:
-  pull_request:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
@@ -10,11 +9,12 @@ permissions:
   contents: read
 
 env:
-  RELEASE_ASSET: BingWallpaper-win-x64.exe
+  RELEASE_ASSET: BingWallpaper.exe
 
 jobs:
   build:
-    name: Windows build
+    name: Package tagged commit
+    if: github.event.created && !github.event.deleted
     runs-on: windows-2025
     env:
       DOTNET_NOLOGO: 'true'
@@ -30,7 +30,6 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Check release tag
-        if: github.event_name == 'push'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $tag = $env:GITHUB_REF_NAME
@@ -46,7 +45,6 @@ jobs:
         run: dotnet test .\BingWallpaper.slnx -c Release --no-build
 
       - name: Package Windows x64 executable
-        if: github.event_name == 'push'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
@@ -57,10 +55,8 @@ jobs:
           if ($fileTag -cne $env:GITHUB_REF_NAME) {
               throw "Executable version '$fileTag' must match release tag '$env:GITHUB_REF_NAME'."
           }
-          Copy-Item .\artifacts\windows\BingWallpaper.exe ".\artifacts\windows\$env:RELEASE_ASSET"
 
       - name: Upload Windows executable
-        if: github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
           name: windows-x64
@@ -70,7 +66,6 @@ jobs:
 
   release:
     name: Publish stable release
-    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -91,13 +86,35 @@ jobs:
           $file = Get-Item -LiteralPath $env:RELEASE_ASSET
           $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 
-          gh release create $tag $file.Name --repo $repo --verify-tag --draft --generate-notes
-          $releaseId = gh release view $tag --repo $repo --json databaseId --jq '.databaseId'
-          $release = gh api "repos/$repo/releases/$releaseId" | ConvertFrom-Json
-          $assets = $release.assets
-          if ($assets.Count -ne 1 -or $assets[0].name -cne $file.Name -or
-              $assets[0].size -le 0 -or $assets[0].size -ne $file.Length -or $assets[0].digest -cne $digest) {
-              throw "GitHub release asset metadata does not match '$($file.Name)'."
+          $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | @json' |
+              ForEach-Object { ConvertFrom-Json $_ } | Where-Object tag_name -CEQ $tag)
+          $published = $releases | Where-Object { !$_.draft }
+          if ($published) {
+              $release = $published
+          } elseif ($releases.Count -eq 1) {
+              $release = $releases[0]
+          } elseif ($releases.Count -eq 0) {
+              $release = gh api -X POST "repos/$repo/releases" -f "tag_name=$tag" -F draft=true -F generate_release_notes=true |
+                  ConvertFrom-Json
+          } else {
+              throw "Multiple drafts exist for $tag. Review them before retrying."
           }
 
-          gh release edit $tag --repo $repo --draft=false --latest
+          if ($release.prerelease) { throw "Release $($release.id) is marked as a prerelease." }
+          $endpoint = "repos/$repo/releases/$($release.id)"
+          Write-Host "Checking release $($release.id) for $tag (draft=$($release.draft))."
+          foreach ($name in $file.Name, 'BingWallpaper-win-x64.exe') {
+              $asset = $release.assets | Where-Object name -CEQ $name
+              if (!$asset) {
+                  $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+                  $asset = Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/$endpoint/assets?name=$name" `
+                      -Headers $headers -ContentType 'application/octet-stream' -InFile $file.FullName
+              }
+              if ($asset.state -ne 'uploaded' -or $asset.name -cne $name -or $file.Length -eq 0 -or
+                  $asset.size -ne $file.Length -or $asset.digest -ne $digest) {
+                  throw "Release $($release.id): expected $name, $($file.Length) bytes, $digest. Got $($asset.name), state=$($asset.state), $($asset.size) bytes, digest=$($asset.digest)."
+              }
+          }
+          if ($release.draft) {
+              gh api -X PATCH $endpoint -F draft=false -f make_latest=true --silent
+          }

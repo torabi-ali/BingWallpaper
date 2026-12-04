@@ -10,7 +10,8 @@ namespace BingWallpaper.Tests.Infrastructure.Windows;
 [TestClass]
 public class ReleaseUpdatesTests
 {
-    private const string AssetName = "BingWallpaper-win-x64.exe";
+    private const string AssetName = "BingWallpaper.exe";
+    private const string LegacyAssetName = "BingWallpaper-win-x64.exe";
     private static readonly Version InstalledVersion = new(2, 9, 2);
     private static readonly Uri AssetUri = new(
         $"https://github.com/torabi-ali/BingWallpaper/releases/download/v3.0.0/{AssetName}");
@@ -20,23 +21,44 @@ public class ReleaseUpdatesTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
-    public async Task CheckReturnsVersionAndVerifiedAssetMetadataForNewerRelease()
+    [DataRow(AssetName)]
+    [DataRow(LegacyAssetName)]
+    public async Task CheckReturnsVersionAndVerifiedAssetMetadataForNewerRelease(string name)
     {
         var digest = SHA256.HashData([1, 2, 3]);
         using var client = CreateClient(request =>
         {
             Assert.AreEqual("https://api.github.com/repos/torabi-ali/BingWallpaper/releases/latest",
                 request.RequestUri!.AbsoluteUri);
-            return ReleaseResponse("v3.0.0", AssetName, 3, $"sha256:{Convert.ToHexString(digest)}");
+            return ReleaseResponse("v3.0.0", name, 3, $"sha256:{Convert.ToHexString(digest)}");
         });
 
         var update = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
 
         Assert.IsNotNull(update);
         Assert.AreEqual(new Version(3, 0, 0), update.Version);
-        Assert.AreEqual(AssetUri, update.Url);
+        Assert.AreEqual(new Uri(AssetUri, name), update.Url);
         Assert.AreEqual(3L, update.Size);
         CollectionAssert.AreEqual(digest, update.Digest);
+    }
+
+    [TestMethod]
+    public async Task CheckPrefersNewNameWhenLegacyAssetIsListedFirst()
+    {
+        var digest = "sha256:" + new string('a', 64);
+        using var client = CreateClient(_ => new HttpResponseMessage
+        {
+            Content = JsonContent.Create(new { tag_name = "v3.0.0", assets = new[]
+            {
+                new { name = LegacyAssetName, size = 3, digest },
+                new { name = AssetName, size = 3, digest }
+            } })
+        });
+
+        var update = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+
+        Assert.IsNotNull(update);
+        Assert.AreEqual(AssetUri, update.Url);
     }
 
     [TestMethod]
