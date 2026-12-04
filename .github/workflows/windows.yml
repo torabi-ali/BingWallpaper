@@ -1,0 +1,104 @@
+name: Windows build and release
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_ASSET: BingWallpaper-win-x64.exe
+
+jobs:
+  build:
+    name: Windows build
+    runs-on: windows-2025
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check release tag
+        if: github.event_name == 'push'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = $env:GITHUB_REF_NAME
+          $version = dotnet msbuild .\src\BingWallpaper.csproj -p:Configuration=Release -getProperty:Version
+          if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z' -or $tag -cne "v$version") {
+              throw "Release tag '$tag' must match the three-part project version 'v$version'."
+          }
+
+      - name: Build solution
+        run: dotnet build .\BingWallpaper.slnx -c Release
+
+      - name: Test solution
+        if: hashFiles('tests/BingWallpaper.Tests.csproj') != ''
+        run: dotnet test .\BingWallpaper.slnx -c Release --no-build
+
+      - name: Package Windows x64 executable
+        if: github.event_name == 'push'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+              -o .\artifacts\windows
+          $version = (Get-Item .\artifacts\windows\BingWallpaper.exe).VersionInfo
+          $fileTag = "v$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
+          if ($fileTag -cne $env:GITHUB_REF_NAME) {
+              throw "Executable version '$fileTag' must match release tag '$env:GITHUB_REF_NAME'."
+          }
+          Copy-Item .\artifacts\windows\BingWallpaper.exe ".\artifacts\windows\$env:RELEASE_ASSET"
+
+      - name: Upload Windows executable
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: artifacts/windows/${{ env.RELEASE_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish stable release
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+
+      - name: Verify and publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          $file = Get-Item -LiteralPath $env:RELEASE_ASSET
+          $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          gh release create $tag $file.Name --repo $repo --verify-tag --draft --generate-notes
+          $releaseId = gh release view $tag --repo $repo --json databaseId --jq '.databaseId'
+          $release = gh api "repos/$repo/releases/$releaseId" | ConvertFrom-Json
+          $assets = $release.assets
+          if ($assets.Count -ne 1 -or $assets[0].name -cne $file.Name -or
+              $assets[0].size -le 0 -or $assets[0].size -ne $file.Length -or $assets[0].digest -cne $digest) {
+              throw "GitHub release asset metadata does not match '$($file.Name)'."
+          }
+
+          gh release edit $tag --repo $repo --draft=false --latest

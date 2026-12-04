@@ -74,9 +74,11 @@ Review the migration and model snapshot in `src/Data/Migrations/`. Check that th
 
 ## Windows release
 
-Set `<Version>` in `src/BingWallpaper.csproj` to a new three-part version. Publish a self-contained executable for
-64-bit Windows. The same executable installs the app and runs it from
+Set `<Version>` in `src/BingWallpaper.csproj` to a new three-part version. The release is a
+self-contained executable for 64-bit Windows. The same executable installs the app and runs it from
 `%LOCALAPPDATA%\Programs\BingWallpaper`.
+
+### Local publish
 
 ```powershell
 dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
@@ -85,10 +87,57 @@ dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained
 Copy-Item .\artifacts\windows\BingWallpaper.exe .\artifacts\windows\BingWallpaper-win-x64.exe -Force
 ```
 
-Run the published executable on a test Windows profile before publishing. Attach only
-`BingWallpaper-win-x64.exe` from the publish output to the GitHub release. Use the tag `v<Version>`, for example
-`v2.9.2`, and mark the release as the latest stable release. The app uses that release to check for updates. Before it
-installs an update, it checks the file size and SHA-256 digest from GitHub and matches the executable version to the tag.
+Run the published executable on a test Windows profile before you push the release tag. Follow the
+[installation and update checks](smoke-checks.md#installed-app).
+
+### GitHub Actions
+
+The [Windows build and release workflow](../.github/workflows/windows.yml) builds pull requests
+on Windows with the .NET 10 SDK. It runs solution tests when the test project is present.
+
+After you merge the version change, tag the release commit and push that tag. Use the exact
+project version with a lowercase `v` prefix. For example, use the commands below for version
+`2.9.2` with the release commit checked out.
+
+```powershell
+git tag v2.9.2
+git push origin v2.9.2
+```
+
+The tag run checks the version, builds the solution, runs any tests, and packages the same
+Windows x64 executable as the local publish. The release job creates a draft with
+`BingWallpaper-win-x64.exe`. It compares the asset name, byte count, and SHA-256 digest from
+GitHub with the local file before it publishes the release as the latest stable release. If a
+failed release job leaves a draft, check the failure and remove the unpublished draft before
+you rerun the job.
+
+### Verify the release
+
+In a test repository with Actions enabled, open a pull request and confirm that **Windows
+build** passes. Push a three-part tag that differs from the project version and confirm that
+**Check release tag** fails and **Publish stable release** is skipped. Push the matching tag
+and confirm that both jobs pass.
+
+From an empty directory on Windows, use the GitHub CLI to check what the updater sees. Set
+`$repository` to the test repository when verifying a test run.
+
+```powershell
+$repository = 'torabi-ali/BingWallpaper'
+$name = 'BingWallpaper-win-x64.exe'
+$release = gh api "repos/$repository/releases/latest" | ConvertFrom-Json
+$release | Select-Object tag_name, draft, prerelease
+$release.assets | Select-Object name, size, digest
+gh release download $release.tag_name --repo $repository --pattern $name
+$file = Get-Item -LiteralPath $name
+$version = $file.VersionInfo
+"v$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
+$file.Length
+'sha256:' + (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+Confirm that the latest release has the expected tag, that both `draft` and `prerelease` are
+false, and that its only asset is `BingWallpaper-win-x64.exe`. Compare the displayed file
+version with the tag and compare the file length and SHA-256 digest with the asset fields.
 
 [dotnet-10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 [otel-logs]: https://opentelemetry.io/docs/specs/otel/logs/data-model/

@@ -32,26 +32,6 @@
 
 ## Open
 
-### T-005 Automate builds and releases with GitHub Actions
-
-- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
-  three-part version tags (`vMAJOR.MINOR.PATCH`).
-- **Start with** — The [release instructions](docs/development.md#windows-release),
-  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
-  [ReleaseUpdates.cs](src/Windows/ReleaseUpdates.cs). Use the app's current SDK requirements.
-- **Completion criteria**
-  - [ ] Pull requests build the solution with read-only repository access. Once T-008 exists,
-    run `dotnet test` in CI and make passing tests a condition of release.
-  - [ ] Only the release job receives `contents: write`. A mismatched tag and project version,
-    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
-  - [ ] A matching tag publishes the documented Windows x64 build as the latest stable release
-    with `BingWallpaper-win-x64.exe`. Check that the executable version matches the tag and that
-    the updater can read the asset name, size, and SHA-256 digest.
-  - [ ] In a test repository or an authorized run, verify the pull request check, matching tag,
-    and rejected tag. Document the release trigger and how to verify the generated asset.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-006 Simplify installation and updates
 
 - **Task** — Simplify the existing per-user install and update flow. Keep update checks,
@@ -254,6 +234,33 @@
   windows open, the checks changed the test app mode and accent and entered and left contrast
   mode. They also checked focus styles, wallpaper selection and preview, and the Save button
   with temporary settings and registry data.
+
+### T-005 Automate builds and releases with GitHub Actions
+
+- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
+  three-part version tags (`vMAJOR.MINOR.PATCH`).
+- **Start with** — The [release instructions](docs/development.md#windows-release),
+  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
+  [ReleaseUpdates.cs](src/Windows/ReleaseUpdates.cs). Use the app's current SDK requirements.
+- **Completion criteria**
+  - [x] Pull requests build the solution with read-only repository access. Once T-008 exists,
+    run `dotnet test` in CI and make passing tests a condition of release.
+  - [x] Only the release job receives `contents: write`. A mismatched tag and project version,
+    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
+  - [x] A matching tag publishes the documented Windows x64 build as the latest stable release
+    with `BingWallpaper-win-x64.exe`. Check that the executable version matches the tag and that
+    the updater can read the asset name, size, and SHA-256 digest.
+  - [ ] In a test repository or an authorized run, verify the pull request check, matching tag,
+    and rejected tag. Document the release trigger and how to verify the generated asset.
+- **Status** — Blocked
+- **Blocked by** — A GitHub test repository or an authorized GitHub Actions run to check the pull
+  request and both tag paths.
+- **Verification** — Actionlint and local Debug and Release builds passed with .NET SDK 10.0.404.
+  The workflow scripts accepted `v2.9.2`, rejected invalid and mismatched tags, and packaged a
+  Windows x64 executable with file version `2.9.2.0`. Simulated GitHub responses checked release
+  publication and rejection of invalid asset metadata. The updater used the simulated release
+  metadata to download and verify the executable. The development guide covers the release trigger
+  and asset verification.
 
 ### T-011 Build and debug in Visual Studio Code
 
