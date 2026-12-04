@@ -8,6 +8,7 @@
 
   <PropertyGroup>
     <UseWPF>true</UseWPF>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <UseWindowsForms>true</UseWindowsForms>
     <OutputType>WinExe</OutputType>
     <SatelliteResourceLanguages>En</SatelliteResourceLanguages>

@@ -34,6 +34,38 @@
 
 ## Done
 
+### T-014 Move application setup into Program
+
+- **Task** — Move service registration, Serilog setup, and settings startup into `Program.cs`.
+  Keep the windows and tray in `App`.
+- **Completion criteria**
+  - [x] Handle installation commands before normal startup. Run SQLite migrations before loading
+    and applying settings. Preserve the Serilog output and unexpected error reporting.
+  - [x] Build the app, run the tests, and check Windows startup and shutdown.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — `Program` sets up the process and supplies the services that `App` uses for the UI.
+- **Verification** — Debug and Release builds passed with zero warnings. All 58 tests passed in
+  Debug. An isolated Windows check used a fresh database and temporary settings to check the main
+  window, close-to-tray behavior, startup settings, and shutdown. It also checked the Serilog entry
+  for malformed settings. The packaged install and update flows were not run.
+
+### T-013 Add an explicit Windows application entry point
+
+- **Task** — Start the WPF app from `Program.Main` and keep shared resources in `App.xaml`.
+- **Start with** — [BingWallpaper.csproj](src/BingWallpaper.csproj) and [App.xaml](src/App.xaml).
+- **Completion criteria**
+  - [x] Build the app with `Program.Main` as its only entry point and run the test suite.
+  - [x] Verify that startup loads the XAML resources, uses an STA UI thread, and returns the WPF
+    exit code.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — `Program.Main` loads the WPF application and returns its exit code.
+- **Verification** — Debug and Release builds passed with zero warnings. All 58 tests passed in
+  Debug. An isolated Windows check invoked the compiled entry point and verified the STA thread,
+  the XAML resource, the shutdown mode, and exit code propagation. An interactive launch with a
+  test Windows profile was not run.
+
 ### T-010 Align application settings with Microsoft configuration APIs
 
 - **Task** — Simplify typed settings loading and validation in `SettingService`. Use the

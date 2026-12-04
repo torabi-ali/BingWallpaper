@@ -13,6 +13,10 @@ dotnet build .\BingWallpaper.slnx
 dotnet run --project .\src\BingWallpaper.csproj
 ```
 
+[`Program.Main`](../src/Program.cs) handles installation commands, configures services and logging,
+applies SQLite migrations, and loads and applies settings. It then loads `App.xaml` and starts
+the WPF message loop. `App.xaml.cs` manages the windows and system tray.
+
 When you run from source, the app stores `BingWallpaper.db` and `Logs` next to the executable. An installed app keeps
 these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations at startup. The default image directory
 is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
@@ -68,7 +72,7 @@ it finds them. SQLite stores the image history.
 
 ## Logging
 
-`App` registers Serilog as the file provider for `ILogger<T>`. Serilog writes one JSON record per
+`Program` registers Serilog as the file provider for `ILogger<T>`. Serilog writes one JSON record per
 line to `Logs/BingWallpaper-YYYYMMDD.jsonl` and closes the file on exit. The app logs at `Warning`
 and above by default. Successful downloads and images that already exist do not produce entries.
 
