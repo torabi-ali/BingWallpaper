@@ -227,31 +227,37 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void InstallPendingExecutable(int? updateHelperId = null)
+    private static void InstallPendingExecutable(int? updateHelperId = null) =>
+        ReplaceExecutable(PendingExecutable, InstalledExecutable, PreviousExecutable,
+            () => RegisterInstallation(ReadVersion(InstalledExecutable)),
+            () => StartInstalledExecutable(updateHelperId), UnregisterInstallation);
+
+    internal static void ReplaceExecutable(string pending, string installed, string previous,
+        Action register, Action start, Action unregister)
     {
-        var replacing = File.Exists(InstalledExecutable);
+        var replacing = File.Exists(installed);
         if (replacing)
         {
-            File.Copy(InstalledExecutable, PreviousExecutable, overwrite: true);
+            File.Copy(installed, previous, overwrite: true);
         }
 
-        File.Move(PendingExecutable, InstalledExecutable, overwrite: replacing);
+        File.Move(pending, installed, overwrite: replacing);
         try
         {
-            RegisterInstallation(ReadVersion(InstalledExecutable));
-            StartInstalledExecutable(updateHelperId);
+            register();
+            start();
         }
         catch
         {
             if (replacing)
             {
-                File.Move(PreviousExecutable, InstalledExecutable, overwrite: true);
-                RegisterInstallation(ReadVersion(InstalledExecutable));
+                File.Move(previous, installed, overwrite: true);
+                register();
             }
             else
             {
-                File.Delete(InstalledExecutable);
-                UnregisterInstallation();
+                File.Delete(installed);
+                unregister();
             }
 
             throw;
@@ -354,6 +360,11 @@ internal sealed class WindowsInstallation : IDisposable
             return;
         }
 
+        CopyLegacyDatabase(legacyDatabase, database);
+    }
+
+    internal static void CopyLegacyDatabase(string legacyDatabase, string database)
+    {
         var temporaryDatabase = database + ".import";
         File.Delete(temporaryDatabase);
         try

@@ -18,6 +18,28 @@ these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations
 is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
 registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
 
+## Automated tests
+
+Run the MSTest suite from the repository root on Windows.
+
+```powershell
+dotnet test .\BingWallpaper.slnx
+```
+
+After package restore, the tests run offline with temporary settings files and SQLite databases.
+Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.cs`, for example
+`tests/Settings/SettingServiceTests.cs`.
+
+- Wallpaper tests cover history order and paging, download scheduling, file and database writes,
+  duplicate images, failed downloads, and retries.
+- Settings tests cover defaults, legacy import, JSON overrides, failed writes, and the Save and
+  Close commands.
+- Update and installer tests cover release selection, asset verification, interrupted downloads,
+  executable replacement and rollback, and legacy database copy.
+
+Use the [manual smoke checks](smoke-checks.md) for tray interaction, WPF bindings, registry and
+shortcut changes, the desktop wallpaper, and the installed update process.
+
 ## Visual Studio Code
 
 1. Open the repository folder in VS Code on Windows. Install the recommended **C#** extension
@@ -108,7 +130,7 @@ Run the published executable on a test Windows profile before you push the relea
 ### GitHub Actions
 
 The [Windows build and release workflow](../.github/workflows/windows.yml) builds pull requests
-on Windows with the .NET 10 SDK. It runs solution tests when the test project is present.
+on Windows with the .NET 10 SDK and runs the solution tests.
 
 After you merge the version change, tag the release commit and push that tag. Use the exact
 project version with a lowercase `v` prefix. For example, use the commands below for version
@@ -119,7 +141,7 @@ git tag v2.9.2
 git push origin v2.9.2
 ```
 
-The tag run checks the version, builds the solution, runs any tests, and packages the same
+The tag run checks the version, builds the solution, runs the tests, and packages the same
 Windows x64 executable as the local publish. The release job creates a draft with
 `BingWallpaper-win-x64.exe`. It compares the asset name, byte count, and SHA-256 digest from
 GitHub with the local file before it publishes the release as the latest stable release. If a

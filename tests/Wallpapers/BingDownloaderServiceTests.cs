@@ -1,0 +1,249 @@
+using System.Net;
+using BingWallpaper.Data;
+using BingWallpaper.Data.Models;
+using BingWallpaper.Settings;
+using BingWallpaper.Wallpapers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace BingWallpaper.Tests.Wallpapers;
+
+[TestClass]
+public class BingDownloaderServiceTests
+{
+    private const string ImageUrl = "/th?id=OHR.TestWallpaper";
+    private static readonly byte[] ImageBytes = [0xff, 0xd8, 0xff, 0xd9];
+    private readonly TestWorkspace _workspace = new();
+    private readonly DownloadLogger _logger = new();
+
+    private string WallpaperDirectory => _workspace.GetPath("Wallpapers");
+
+    [TestCleanup]
+    public void DeleteTemporaryDirectory() => _workspace.Dispose();
+
+    [TestMethod]
+    public async Task DownloadSavesFileAndMetadataAndSkipsExistingUrl()
+    {
+        using var db = CreateDatabase();
+        var requests = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requests.Add(path);
+            return path == ImageUrl ? ImageResponse() : ArchiveResponse();
+        });
+        var service = CreateService(db, handler);
+
+        var image = await service.GetBingImageAsync(2);
+        var duplicate = await service.GetBingImageAsync(2);
+
+        const string archiveUrl = "/HPImageArchive.aspx?format=xml&idx=2&n=1&mkt=en-US";
+        CollectionAssert.AreEqual(new[] { archiveUrl, ImageUrl, archiveUrl }, requests);
+        Assert.IsNotNull(image);
+        Assert.AreEqual(ImageUrl, image.Url);
+        Assert.AreEqual("A wallpaper", image.Headline);
+        Assert.AreEqual("Test copyright", image.Copyright);
+        Assert.AreEqual($"{image.CreatedOn:yyyy-MM-dd}.jpg", image.Name);
+        Assert.AreEqual(Path.Combine(WallpaperDirectory, image.Name), image.Path);
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(image.Path));
+        Assert.AreEqual(image.Id, (await db.Images.AsNoTracking().SingleAsync()).Id);
+        Assert.IsNull(duplicate);
+        Assert.IsEmpty(_logger.Errors);
+    }
+
+    [TestMethod]
+    public async Task GetImagesPagedReturnsNewestFirstAndSkipsEarlierPages()
+    {
+        using var db = CreateDatabase();
+        db.Images.AddRange(SavedImage(3), SavedImage(1), SavedImage(2));
+        await db.SaveChangesAsync();
+        using var handler = new StubHttpMessageHandler(_ =>
+            throw new AssertFailedException("Unexpected HTTP request."));
+        var service = CreateService(db, handler);
+
+        var first = await service.GetImagesPagedAsync(pageSize: 2);
+        var second = await service.GetImagesPagedAsync(pageIndex: 1, pageSize: 2);
+
+        CollectionAssert.AreEqual(new[] { "1.jpg", "2.jpg" }, first.Select(image => image.Name).ToArray());
+        Assert.AreEqual("3.jpg", second.Single().Name);
+    }
+
+    [TestMethod]
+    public async Task FailedHttpDownloadLeavesNoHistoryAndCanBeRetried()
+    {
+        using var db = CreateDatabase();
+        var attempts = 0;
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/th")
+            {
+                return ArchiveResponse();
+            }
+
+            return ++attempts == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ImageResponse();
+        });
+        var service = CreateService(db, handler);
+
+        var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => service.GetBingImageAsync(0));
+
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, error.StatusCode);
+        Assert.AreSame(error, _logger.Errors.Single().Exception);
+        StringAssert.Contains(_logger.Errors.Single().Message, "requesting the image from Bing");
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+
+        var retried = await service.GetBingImageAsync(0);
+
+        Assert.IsNotNull(retried);
+        Assert.HasCount(1, await db.Images.ToListAsync());
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(retried.Path));
+    }
+
+    [TestMethod]
+    public async Task MissingArchiveUrlStopsBeforeTheImageRequest()
+    {
+        using var db = CreateDatabase();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            Assert.AreEqual("/HPImageArchive.aspx", request.RequestUri!.AbsolutePath);
+            return new HttpResponseMessage { Content = new StringContent("<images><image /></images>") };
+        });
+
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CreateService(db, handler).GetBingImageAsync(0));
+
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+    }
+
+    [TestMethod]
+    public async Task EmptyImageLeavesNoFileOrHistory()
+    {
+        using var db = CreateDatabase();
+        using var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/th"
+            ? new HttpResponseMessage { Content = new ByteArrayContent([]) }
+            : ArchiveResponse());
+
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CreateService(db, handler).GetBingImageAsync(0));
+
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+    }
+
+    [TestMethod]
+    public async Task FileWriteFailureLeavesNoHistory()
+    {
+        using var db = CreateDatabase();
+        Directory.Delete(WallpaperDirectory);
+        using var handler = new StubHttpMessageHandler(RespondToDownload);
+
+        await Assert.ThrowsExactlyAsync<DirectoryNotFoundException>(() =>
+            CreateService(db, handler).GetBingImageAsync(0));
+
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        StringAssert.Contains(_logger.Errors.Single().Message, "writing the image file");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task HistorySaveFailureRestoresPriorFileAndCanBeRetried(bool hasPriorFile)
+    {
+        using var db = CreateDatabase();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectImage BEFORE INSERT ON Images
+            BEGIN SELECT RAISE(ABORT, 'Test write failure'); END;
+            """);
+        const int index = 2;
+        var path = Path.Combine(WallpaperDirectory, $"{DateTime.Today.AddDays(-index):yyyy-MM-dd}.jpg");
+        const string priorContents = "Previous wallpaper";
+        if (hasPriorFile)
+        {
+            File.WriteAllText(path, priorContents);
+        }
+
+        using var handler = new StubHttpMessageHandler(RespondToDownload);
+        var service = CreateService(db, handler);
+
+        await Assert.ThrowsExactlyAsync<DbUpdateException>(() => service.GetBingImageAsync(index));
+
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        if (hasPriorFile)
+        {
+            Assert.AreEqual(priorContents, File.ReadAllText(path));
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFiles(WallpaperDirectory));
+        }
+        else
+        {
+            Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+        }
+
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER RejectImage");
+        var retried = await service.GetBingImageAsync(index);
+
+        Assert.IsNotNull(retried);
+        Assert.AreEqual(1, await db.Images.CountAsync());
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(retried.Path));
+        CollectionAssert.AreEqual(new[] { retried.Path }, Directory.GetFiles(WallpaperDirectory));
+    }
+
+    private ApplicationDbContext CreateDatabase()
+    {
+        Directory.CreateDirectory(WallpaperDirectory);
+        var db = _workspace.CreateDbContext();
+        db.Database.Migrate();
+        return db;
+    }
+
+    private BingDownloaderService CreateService(ApplicationDbContext db, HttpMessageHandler handler) =>
+        new(db, new ApplicationSettings { BasePath = WallpaperDirectory }, new StubHttpClientFactory(handler), _logger);
+
+    private static HttpResponseMessage RespondToDownload(HttpRequestMessage request) =>
+        request.RequestUri!.AbsolutePath == "/th" ? ImageResponse() : ArchiveResponse();
+
+    private static HttpResponseMessage ArchiveResponse() => new()
+    {
+        Content = new StringContent($"""
+            <images><image><url>{ImageUrl}</url><headline>A wallpaper</headline>
+            <copyright>Test copyright</copyright></image></images>
+            """)
+    };
+
+    private static HttpResponseMessage ImageResponse() => new() { Content = new ByteArrayContent(ImageBytes) };
+
+    private static ImageInfo SavedImage(int day) => new()
+    {
+        Name = $"{day}.jpg",
+        Path = $"{day}.jpg",
+        Headline = "Saved wallpaper",
+        Url = $"/th?id=Saved{day}",
+        Copyright = "Test copyright",
+        CreatedOn = new DateTime(2026, 1, 10).AddDays(-day)
+    };
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name)
+        {
+            Assert.AreEqual("Default", name);
+            return new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri("https://bing.com") };
+        }
+    }
+
+    private sealed class DownloadLogger : ILogger<BingDownloaderService>
+    {
+        public List<(Exception? Exception, string Message)> Errors { get; } = [];
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Errors.Add((exception, formatter(state, exception)));
+            }
+        }
+    }
+}

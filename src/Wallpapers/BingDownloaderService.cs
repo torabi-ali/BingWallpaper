@@ -55,19 +55,71 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 CreatedOn = createdOn
             };
 
-            stage = "saving wallpaper history";
-            applicationDbContext.Images.Add(image);
-            await applicationDbContext.SaveChangesAsync();
-
             stage = "requesting the image from Bing";
             using var fileResponse = await httpClient.GetAsync(image.Url);
             fileResponse.EnsureSuccessStatusCode();
 
             using var fileContentStream = await fileResponse.Content.ReadAsStreamAsync();
             stage = "writing the image file";
-            using var stream = new FileStream(image.Path, FileMode.Create, FileAccess.Write, FileShare.None);
-            await fileContentStream.CopyToAsync(stream);
-            return image;
+            var directory = Path.GetDirectoryName(image.Path);
+            var temporaryPath = Path.Combine(directory, Path.GetRandomFileName());
+            var temporaryFile = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (temporaryFile)
+                {
+                    await fileContentStream.CopyToAsync(temporaryFile);
+                }
+
+                if (new FileInfo(temporaryPath).Length == 0)
+                {
+                    throw new InvalidDataException("Bing returned an empty wallpaper file.");
+                }
+
+                var previousPath = File.Exists(image.Path)
+                    ? Path.Combine(directory, Path.GetRandomFileName())
+                    : null;
+                if (previousPath is null)
+                {
+                    File.Move(temporaryPath, image.Path);
+                }
+                else
+                {
+                    File.Replace(temporaryPath, image.Path, previousPath);
+                }
+
+                stage = "saving wallpaper history";
+                try
+                {
+                    applicationDbContext.Images.Add(image);
+                    await applicationDbContext.SaveChangesAsync();
+                }
+                catch
+                {
+                    applicationDbContext.Entry(image).State = EntityState.Detached;
+                    if (previousPath is null)
+                    {
+                        File.Delete(image.Path);
+                    }
+                    else
+                    {
+                        File.Move(previousPath, image.Path, overwrite: true);
+                    }
+
+                    throw;
+                }
+
+                if (previousPath is not null)
+                {
+                    File.Delete(previousPath);
+                }
+
+                return image;
+            }
+            finally
+            {
+                File.Delete(temporaryPath);
+            }
         }
         catch (Exception ex)
         {

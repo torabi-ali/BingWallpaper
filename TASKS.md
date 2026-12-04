@@ -32,24 +32,6 @@
 
 ## Open
 
-### T-008 Add a test project that mirrors the app
-
-- **Task** — Add `tests/BingWallpaper.Tests.csproj` to the solution. Use MSTest and target the
-  same Windows framework as the app. Mirror `src/` as test files are added.
-- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and
-  [SettingService.cs](src/Settings/SettingService.cs). Use `tests/Settings/SettingServiceTests.cs`
-  for the first tests. [MSTest setup][mstest]
-- **Completion criteria**
-  - [ ] The project references the app. Test folders match the corresponding `src/` paths and
-    test files use `<SourceFile>Tests.cs`, such as `Settings/SettingServiceTests.cs`.
-  - [ ] Cover embedded defaults, a saved override after reload, and legacy SQLite settings
-    import when the JSON file is absent. Use temporary files and a test database so the tests
-    run offline and do not touch the user's data or registry.
-  - [ ] `dotnet test .\BingWallpaper.slnx` discovers and passes the tests on Windows. Add the
-    command to the development guide and to the GitHub Actions checks if T-005 already exists.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-009 Enable nullable reference types and review global usings
 
 - **Task** — Enable nullable reference types across the app. Keep the SDK's existing implicit
@@ -156,6 +138,45 @@
   executable, and launch failure. A retry kept the settings, startup entry, shortcut, image history,
   and wallpapers. The registered uninstall command removed the app and its registration, and
   reinstall recovered the retained data.
+
+### T-008 Add a test project that mirrors the app
+
+- **Task** — Add `tests/BingWallpaper.Tests.csproj` to the solution. Use MSTest and target the
+  same Windows framework as the app. Mirror `src/` as test files are added.
+- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and
+  [SettingService.cs](src/Settings/SettingService.cs). Use `tests/Settings/SettingServiceTests.cs`
+  for the first tests. [MSTest setup][mstest]
+- **Completion criteria**
+  - [x] The project references the app. Test folders match the corresponding `src/` paths and
+    test files use `<SourceFile>Tests.cs`, such as `Settings/SettingServiceTests.cs`.
+  - [x] Cover embedded defaults, a saved override after reload, and legacy SQLite settings
+    import when the JSON file is absent. Use temporary files and a test database so the tests
+    run offline and do not touch the user's data or registry.
+  - [x] `dotnet test .\BingWallpaper.slnx` discovers and passes the tests on Windows. Add the
+    command to the development guide and to the GitHub Actions checks if T-005 already exists.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — The solution includes an MSTest project with three isolated settings tests, and
+  the Windows workflow requires the tests on pull requests and before packaging a release.
+- **Verification** — Debug and Release builds and all three tests passed on Windows using the
+  .NET 11 SDK and .NET 10 Desktop Runtime. The test directories were removed. The Release test
+  command from the workflow passed locally. A hosted GitHub Actions run was not performed.
+
+### T-012 Test the critical application workflows
+
+- **Task** — Extend the MSTest suite to cover wallpaper downloads and history, settings changes,
+  update verification, and installer file replacement and recovery.
+- **Completion criteria**
+  - [x] Cover successful operations, common failures, and retry or rollback where applicable.
+  - [x] Run the tests without live services, user data, or registry changes.
+  - [x] Run Debug and Release checks on Windows and document the remaining manual checks.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — The suite covers the main wallpaper, settings, update, and installer workflows,
+  including recovery when a wallpaper file or its history row cannot be saved.
+- **Verification** — All 48 test cases passed in Debug and Release on Windows with the .NET 11
+  SDK and .NET 10 Desktop Runtime. See the [development guide](docs/development.md#automated-tests)
+  for coverage and the Windows checks that require a test profile.
 
 ## Blocked
 

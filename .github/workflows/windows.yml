@@ -43,7 +43,6 @@ jobs:
         run: dotnet build .\BingWallpaper.slnx -c Release
 
       - name: Test solution
-        if: hashFiles('tests/BingWallpaper.Tests.csproj') != ''
         run: dotnet test .\BingWallpaper.slnx -c Release --no-build
 
       - name: Package Windows x64 executable

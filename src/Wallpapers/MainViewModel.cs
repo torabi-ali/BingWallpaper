@@ -18,8 +18,10 @@ public class MainViewModel : BaseViewModel
     private readonly ApplicationSettings applicationSettings;
     private readonly IBingDownloaderService bingDownloaderService;
     private readonly ILogger<MainViewModel> logger;
+    private readonly Action<Action> _dispatch;
+    private readonly Action<string> _setWallpaper;
 
-    public static SnackbarMessageQueue MessageQueue { get; private set; }
+    public SnackbarMessageQueue MessageQueue { get; } = new();
 
     public RelayCommand SetWallpaperCommand { get; set; }
 
@@ -29,7 +31,7 @@ public class MainViewModel : BaseViewModel
 
     public RelayCommand CloseCommand { get; set; }
 
-    public ObservableCollection<ImageInfo> Images { get; set; }
+    public ObservableCollection<ImageInfo> Images { get; set; } = [];
 
     public Task Initialization { get; }
 
@@ -37,11 +39,20 @@ public class MainViewModel : BaseViewModel
     public ImageInfo SelectedImage { get => selectedImage; set { selectedImage = value; RaisePropertyChanged(nameof(SelectedImage)); } }
 
     public MainViewModel()
+        : this(App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
+            App.ServiceProvider.GetRequiredService<IBingDownloaderService>(),
+            App.ServiceProvider.GetRequiredService<ILogger<MainViewModel>>(),
+            action => Application.Current.Dispatcher.Invoke(action), path => NativeMethods.SetWallpaper(path))
+    { }
+
+    internal MainViewModel(ApplicationSettings applicationSettings, IBingDownloaderService bingDownloaderService,
+        ILogger<MainViewModel> logger, Action<Action> dispatch, Action<string> setWallpaper)
     {
-        applicationSettings = App.ServiceProvider.GetRequiredService<ApplicationSettings>();
-        bingDownloaderService = App.ServiceProvider.GetRequiredService<IBingDownloaderService>();
-        logger = App.ServiceProvider.GetRequiredService<ILogger<MainViewModel>>();
-        MessageQueue = new SnackbarMessageQueue();
+        this.applicationSettings = applicationSettings;
+        this.bingDownloaderService = bingDownloaderService;
+        this.logger = logger;
+        _dispatch = dispatch;
+        _setWallpaper = setWallpaper;
 
         SetWallpaperCommand = new RelayCommand(SetWallpaper);
         SettingCommand = new RelayCommand(Setting);
@@ -78,9 +89,11 @@ public class MainViewModel : BaseViewModel
 
     private void SetWallpaper(object parameter)
     {
-        MessageQueue.Enqueue("Trying to Set Wallpaper.");
-
-        NativeMethods.SetWallpaper(SelectedImage.Path);
+        if (SelectedImage is { } image)
+        {
+            MessageQueue.Enqueue("Trying to Set Wallpaper.");
+            _setWallpaper(image.Path);
+        }
     }
 
     private void Setting(object parameter)
@@ -109,24 +122,27 @@ public class MainViewModel : BaseViewModel
     {
         MessageQueue.Enqueue("Loading Wallpapers ...");
 
-        Images = [];
-        var images = await bingDownloaderService.GetImagesPagedAsync(pageSize: applicationSettings.InitialLoadingImageCount);
-        foreach (var image in images)
+        var images = await bingDownloaderService.GetImagesPagedAsync(
+            pageSize: applicationSettings.InitialLoadingImageCount);
+        _dispatch(() =>
         {
-            Application.Current.Dispatcher.Invoke(delegate { Images.Add(image); });
-        }
+            foreach (var image in images)
+            {
+                Images.Add(image);
+            }
 
-        if (images.Count > 0)
-        {
-            SortImages();
-        }
+            if (images.Count > 0)
+            {
+                SortImages();
+            }
+        });
     }
 
     private async Task DownloadImagesAsync()
     {
-        var days = SelectedImage is null
+        var days = Images.Count == 0
             ? BING_IMAGE_AVAILABLE_DAYS
-            : Math.Min((DateTime.Today - SelectedImage.CreatedOn).Days, BING_IMAGE_AVAILABLE_DAYS);
+            : Math.Min((DateTime.Today - Images[0].CreatedOn).Days, BING_IMAGE_AVAILABLE_DAYS);
 
         if (days > 0)
         {
@@ -144,16 +160,16 @@ public class MainViewModel : BaseViewModel
                 {
                     // The downloader logs the failed step. Tell the user and stop this download pass.
                     MessageQueue.Enqueue("Error while downloading new images.");
-                    return;
+                    break;
                 }
 
                 if (image is not null)
                 {
-                    Application.Current.Dispatcher.Invoke(delegate { Images.Add(image); });
+                    _dispatch(() => Images.Add(image));
                 }
             }
 
-            SortImages();
+            _dispatch(SortImages);
         }
     }
 
