@@ -11,8 +11,9 @@ and wallpaper changes.
   file under `Logs`, confirm that one `Error` record gives the wallpaper date, failed step, and cause.
   Check for the `BingWallpaper.Wallpapers.BingDownloaderService` category and an exception. If Bing
   returned an HTTP error, check the numeric `http.response.status_code` attribute. For an installed
-  run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restore the connection and restart the
-  app. Check that the missing wallpaper downloads and appears once in the history.
+  run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restart the app while Bing is still
+  unavailable, then restore the connection while the app runs. Check that the app retries within
+  five minutes of the failed pass and the missing wallpaper appears once in the history.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
@@ -51,6 +52,9 @@ and wallpaper changes.
    without a prompt from BingWallpaper. In the installed app, accept an update and hide the main
    window during the download. Check that the old process exits and the new version starts with
    one tray icon.
+6. Leave the app in the tray across a date change. After Bing publishes its next image, check that
+   the slideshow folder receives one new date-named JPEG and the reopened window shows one history
+   entry for it. Keep the app running for another check and confirm that the image stays listed once.
 
 ## Windows appearance
 

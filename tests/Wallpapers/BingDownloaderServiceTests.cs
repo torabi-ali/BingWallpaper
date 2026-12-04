@@ -1,10 +1,12 @@
 using System.Net;
+using System.Windows.Threading;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BingWallpaper.Tests.Wallpapers;
 
@@ -48,6 +50,56 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(image.Path));
         Assert.AreEqual(image.Id, (await db.Images.AsNoTracking().SingleAsync()).Id);
         Assert.IsNull(duplicate);
+        Assert.IsEmpty(_logger.Errors);
+    }
+
+    [STATestMethod]
+    public async Task RunningViewModelSavesNextDaysWallpaperOnceAfterBingPublishesIt()
+    {
+        using var db = CreateDatabase();
+        var today = DateTime.Today;
+        var previous = SavedImage(1);
+        previous.CreatedOn = today.AddDays(-1);
+        db.Images.Add(previous);
+        await db.SaveChangesAsync();
+
+        var archiveUrl = previous.Url;
+        var requests = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requests.Add(path);
+            return path == ImageUrl ? ImageResponse() : ArchiveResponse(archiveUrl);
+        });
+        var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+        var localDate = previous.CreatedOn;
+        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
+        var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
+            action => action(), _ => { }, () => localDate);
+        using var messages = viewModel.MessageQueue;
+
+        await viewModel.Initialization;
+        Assert.IsEmpty(requests);
+
+        localDate = today;
+        await viewModel.RefreshAsync();
+        Assert.HasCount(1, requests);
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+
+        archiveUrl = ImageUrl;
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+
+        const string archiveRequest = "/HPImageArchive.aspx?format=xml&idx=0&n=1&mkt=en-US";
+        CollectionAssert.AreEqual(new[] { archiveRequest, archiveRequest, ImageUrl }, requests);
+        var saved = await db.Images.AsNoTracking().SingleAsync(image => image.Url == ImageUrl);
+        Assert.AreEqual(today, saved.CreatedOn);
+        Assert.HasCount(2, viewModel.Images);
+        Assert.AreEqual(saved.Id, viewModel.Images[0].Id);
+        Assert.AreEqual(previous.Id, viewModel.SelectedImage?.Id);
+        CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
         Assert.IsEmpty(_logger.Errors);
     }
 
@@ -242,10 +294,10 @@ public class BingDownloaderServiceTests
     private static HttpResponseMessage RespondToDownload(HttpRequestMessage request) =>
         request.RequestUri!.AbsolutePath == "/th" ? ImageResponse() : ArchiveResponse();
 
-    private static HttpResponseMessage ArchiveResponse() => new()
+    private static HttpResponseMessage ArchiveResponse(string imageUrl = ImageUrl) => new()
     {
         Content = new StringContent($"""
-            <images><image><url>{ImageUrl}</url><headline>A wallpaper</headline>
+            <images><image><url>{imageUrl}</url><headline>A wallpaper</headline>
             <copyright>Test copyright</copyright></image></images>
             """)
     };

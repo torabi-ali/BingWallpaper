@@ -101,7 +101,7 @@ internal static class Program
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
-        services.AddTransient<MainViewModel>();
+        services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
         services.AddTransient<SettingViewModel>();
         services.AddTransient<SettingWindow>();

@@ -32,16 +32,6 @@
 
 ## Open
 
-### T-015 Refresh wallpapers while the app runs
-
-- **Task** — Keep the slideshow folder current while the app stays in the tray.
-- **Start with** — `src/Wallpapers/MainViewModel.cs`.
-- **Completion criteria**
-  - [ ] Verify that a running app downloads the next day's wallpaper once across a date change.
-  - [ ] Start offline and restore the connection. Verify the app retries without a restart and that download passes cannot overlap.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-016 Open Settings when the wallpaper folder is unavailable
 
 - **Task** — Let the user recover when the configured drive or folder is unavailable at startup.
@@ -81,6 +71,26 @@
 - **Blocked by** — None
 
 ## Done
+
+### T-015 Refresh wallpapers while the app runs
+
+- **Task** — Keep the slideshow folder current while the app stays in the tray.
+- **Start with** — `src/Wallpapers/MainViewModel.cs`.
+- **Completion criteria**
+  - [x] Verify that a running app downloads the next day's wallpaper once across a date change.
+  - [x] Start offline and restore the connection. Verify the app retries without a restart and
+    that download passes cannot overlap.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — BingWallpaper checks for new images every five minutes and retries failed
+  downloads while it runs in the tray.
+- **Verification** — Debug and Release builds passed without warnings with .NET SDK 10.0.404.
+  All 67 tests passed in each configuration. An isolated Windows smoke check used a shorter timer
+  interval, temporary SQLite history, and simulated Bing responses. The hidden app recovered
+  from offline startup and saved one JPEG and history entry for the next date.
+  A slow response confirmed that passes cannot overlap. The app kept the selection on reopen,
+  resumed refresh after a simulated update failure, and canceled a pending request on tray exit.
+  The date change and Bing publication were simulated.
 
 ### T-005 Repair GitHub Actions releases
 

@@ -80,6 +80,81 @@ public class MainViewModelTests
         Assert.AreSame(downloaded, viewModel.SelectedImage);
     }
 
+    [STATestMethod]
+    public async Task RefreshRetriesAfterOfflineStartupAndSharesTheActivePass()
+    {
+        var today = new DateTime(2026, 1, 10);
+        var previous = CreateImage(today.AddDays(-1), "previous.jpg");
+        var current = CreateImage(today, "current.jpg");
+        var retryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var download = new TaskCompletionSource<ImageInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var downloader = new StubDownloader([previous], (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref attempts) == 1)
+            {
+                return Task.FromException<ImageInfo?>(new HttpRequestException("Offline."));
+            }
+
+            retryStarted.TrySetResult();
+            return download.Task.WaitAsync(cancellationToken);
+        });
+        var viewModel = CreateViewModel(downloader, _ => { }, () => today);
+        using var messages = viewModel.MessageQueue;
+
+        await viewModel.Initialization;
+        CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
+
+        var retry = viewModel.RefreshAsync();
+        try
+        {
+            await retryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreSame(retry, viewModel.RefreshAsync());
+        }
+        finally
+        {
+            download.TrySetResult(current);
+            await retry;
+        }
+
+        await viewModel.RefreshAsync();
+        CollectionAssert.AreEqual(new[] { "history:5", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
+        Assert.AreSame(previous, viewModel.SelectedImage);
+    }
+
+    [STATestMethod]
+    public async Task StopRefreshCancelsTheActivePassAndAllowsARefreshAfterward()
+    {
+        var today = new DateTime(2026, 1, 10);
+        var previous = CreateImage(today.AddDays(-1), "previous.jpg");
+        var current = CreateImage(today, "current.jpg");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var downloader = new StubDownloader([previous], async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref attempts) == 1)
+            {
+                started.SetResult();
+                await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+                Assert.Fail("Stopping the refresh did not cancel the download.");
+            }
+
+            return current;
+        });
+        var viewModel = CreateViewModel(downloader, _ => { }, () => today);
+        using var messages = viewModel.MessageQueue;
+
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreSame(viewModel.Initialization, viewModel.RefreshAsync());
+        await viewModel.StopRefreshAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
+
+        await viewModel.RefreshAsync();
+        CollectionAssert.AreEqual(new[] { "history:5", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
+    }
+
     private static ImageInfo CreateImage(DateTime createdOn, string name) => new()
     {
         Name = name,
@@ -90,17 +165,24 @@ public class MainViewModelTests
         CreatedOn = createdOn
     };
 
-    private static MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper)
+    private static MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper,
+        Func<DateTime>? getToday = null)
     {
         _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
         return new MainViewModel(new ApplicationSettings { InitialLoadingImageCount = 5 }, downloader,
-            NullLogger<MainViewModel>.Instance, action => action(), setWallpaper);
+            NullLogger<MainViewModel>.Instance, action => action(), setWallpaper, getToday);
     }
 
-    private sealed class StubDownloader(List<ImageInfo> history, Func<int, ImageInfo?> download, bool readFails = false)
+    private sealed class StubDownloader(List<ImageInfo> history, Func<int, CancellationToken, Task<ImageInfo?>> download,
+        bool readFails = false)
         : IBingDownloaderService
     {
         public List<string> Calls { get; } = [];
+
+        public StubDownloader(List<ImageInfo> history, Func<int, ImageInfo?> download, bool readFails = false)
+            : this(history, (index, _) => Task.FromResult(download(index)), readFails)
+        {
+        }
 
         public Task<List<ImageInfo>> GetImagesPagedAsync(int pageIndex = 0, int pageSize = 10)
         {
@@ -109,10 +191,10 @@ public class MainViewModelTests
                 : Task.FromResult(history);
         }
 
-        public Task<ImageInfo?> GetBingImageAsync(int index)
+        public Task<ImageInfo?> GetBingImageAsync(int index, CancellationToken cancellationToken = default)
         {
             Calls.Add($"download:{index}");
-            return Task.FromResult(download(index));
+            return download(index, cancellationToken);
         }
     }
 }

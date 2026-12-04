@@ -66,6 +66,9 @@ Select **Close** or the title bar **X** to hide the window and keep BingWallpape
 the BingWallpaper icon in the system tray to reopen the window. Right-click the icon for
 **Open BingWallpaper**, **Open wallpapers folder**, **Settings**, and **Exit**.
 
+While BingWallpaper runs, it checks for new wallpapers every five minutes and retries failed
+downloads automatically.
+
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.
 Windows saves this choice. [Microsoft taskbar guidance][taskbar]
