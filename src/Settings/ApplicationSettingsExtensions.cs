@@ -1,5 +1,4 @@
-using System.IO;
-using BingWallpaper.Windows;
+using BingWallpaper.Infrastructure.Windows;
 
 namespace BingWallpaper.Settings;
 

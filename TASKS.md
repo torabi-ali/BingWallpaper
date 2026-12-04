@@ -32,26 +32,6 @@
 
 ## Open
 
-### T-009 Enable nullable reference types and review global usings
-
-- **Task** — Enable nullable reference types across the app. Keep the SDK's existing implicit
-  global usings and use modern C# features where they simplify the code touched by this work.
-- **Start with** — [BingWallpaper.csproj](src/BingWallpaper.csproj), then build with
-  `<Nullable>enable</Nullable>` to find the affected contracts. Pay particular attention to
-  WPF bindings, Bing XML and GitHub JSON responses, and EF Core models.
-  [Nullable reference types][nullable] and [implicit usings][implicit-usings]
-- **Completion criteria**
-  - [ ] Debug and Release builds have zero nullable warnings. Use `string?` and other nullable
-    references for values that can be absent, and use initialization or guards where values are
-    required. Document the invariant behind any narrowly scoped warning suppression.
-  - [ ] Remove imports that duplicate SDK implicit usings. Use explicit `global using` only
-    for namespaces shared across app areas. Use the default C# version for the target framework.
-  - [ ] Verify empty wallpaper history, a duplicate Bing image, and no available app update.
-    Confirm the EF Core model has no schema changes due to the annotations and that an existing
-    database still opens. [EF Core nullability guidance][ef-nullable]
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-010 Align application settings with Microsoft configuration APIs
 
 - **Task** — Simplify typed settings loading and validation in `SettingService`. Use the
@@ -112,7 +92,7 @@
   downloads, and verification inside the running app. Limit the process handoff to work that
   requires the app to exit, such as the executable swap and restart.
 - **Start with** — `StartApplication`, `ApplyUpdate`, and `InstallPendingExecutable` in
-  [WindowsInstallation.cs](src/Windows/WindowsInstallation.cs), and `CheckForUpdates` in
+  [WindowsInstallation.cs](src/Infrastructure/Windows/WindowsInstallation.cs), and `CheckForUpdates` in
   [MainWindow.xaml.cs](src/Wallpapers/MainWindow.xaml.cs).
 - **Completion criteria**
   - [x] The normal in-app update path removes an auxiliary process or redundant executable copy
@@ -177,6 +157,34 @@
 - **Verification** — All 48 test cases passed in Debug and Release on Windows with the .NET 11
   SDK and .NET 10 Desktop Runtime. See the [development guide](docs/development.md#automated-tests)
   for coverage and the Windows checks that require a test profile.
+
+### T-009 Enable nullable reference types and review global usings
+
+- **Task** — Enable nullable reference types across the app. Keep the SDK's existing implicit
+  global usings and use modern C# features where they simplify the code touched by this work.
+- **Start with** — [BingWallpaper.csproj](src/BingWallpaper.csproj), then build with
+  `<Nullable>enable</Nullable>` to find the affected contracts. Pay particular attention to
+  WPF bindings, Bing XML and GitHub JSON responses, and EF Core models.
+  [Nullable reference types][nullable] and [implicit usings][implicit-usings]
+- **Completion criteria**
+  - [x] Debug and Release builds have zero nullable warnings. Use `string?` and other nullable
+    references for values that can be absent, and use initialization or guards where values are
+    required. Document the invariant behind any narrowly scoped warning suppression.
+  - [x] Remove imports that duplicate SDK implicit usings. Use explicit `global using` only
+    for namespaces shared across app areas. Use the default C# version for the target framework.
+  - [x] Verify empty wallpaper history, a duplicate Bing image, and no available app update.
+    Confirm the EF Core model has no schema changes due to the annotations and that an existing
+    database still opens. [EF Core nullability guidance][ef-nullable]
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — The app enables nullable reference types, validates required data at its sources,
+  and uses the SDK's implicit imports alongside the shared imports in
+  [GlobalUsings.cs](src/GlobalUsings.cs).
+- **Verification** — Debug and Release built with zero warnings and passed all 53 tests on
+  Windows, including duplicate downloads and incomplete Bing and GitHub responses. An isolated
+  WPF check verified empty history and the no-update dialog with simulated responses. EF Core
+  reported no pending model changes. The updated build opened a SQLite database created by the
+  pre-change build and read its saved wallpaper and legacy setting.
 
 ## Blocked
 
@@ -280,7 +288,8 @@
   three-part version tags (`vMAJOR.MINOR.PATCH`).
 - **Start with** — The [release instructions](docs/development.md#windows-release),
   [BingWallpaper.csproj](src/BingWallpaper.csproj), and
-  [ReleaseUpdates.cs](src/Windows/ReleaseUpdates.cs). Use the app's current SDK requirements.
+  [ReleaseUpdates.cs](src/Infrastructure/Windows/ReleaseUpdates.cs). Use the app's current SDK
+  requirements.
 - **Completion criteria**
   - [x] Pull requests build the solution with read-only repository access. Once T-008 exists,
     run `dotnet test` in CI and make passing tests a condition of release.

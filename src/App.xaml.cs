@@ -1,17 +1,14 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Markup;
 using BingWallpaper.Data;
+using BingWallpaper.Infrastructure.Windows;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
-using BingWallpaper.Windows;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
 using Serilog.Formatting.Json;
@@ -21,10 +18,12 @@ namespace BingWallpaper;
 public partial class App : Application
 {
     private readonly WindowsInstallation installation = new();
-    private Logger _fileLogger;
-    private TrayIcon _trayIcon;
+    private Logger? _fileLogger;
+    private TrayIcon? _trayIcon;
+    private static IServiceProvider? _serviceProvider;
 
-    public static IServiceProvider ServiceProvider { get; private set; }
+    public static IServiceProvider ServiceProvider => _serviceProvider
+        ?? throw new InvalidOperationException("Application services are unavailable before startup.");
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -45,7 +44,7 @@ public partial class App : Application
 
         var services = new ServiceCollection();
         ConfigureServices(services);
-        ServiceProvider = services.BuildServiceProvider();
+        _serviceProvider = services.BuildServiceProvider();
 
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         SetDefaultCulture();
@@ -142,18 +141,21 @@ public partial class App : Application
 
         var logDirectory = Path.Combine(
             WindowsInstallation.IsInstalled ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory, "Logs");
-        _fileLogger = new LoggerConfiguration()
+        var assemblyVersion = typeof(App).Assembly.GetName().Version
+            ?? throw new InvalidOperationException("The application assembly has no version.");
+        var fileLogger = new LoggerConfiguration()
             .MinimumLevel.Warning()
             .Enrich.WithProperty("service.name", nameof(BingWallpaper))
-            .Enrich.WithProperty("service.version", typeof(App).Assembly.GetName().Version.ToString(3))
+            .Enrich.WithProperty("service.version", assemblyVersion.ToString(3))
             .WriteTo.File(new JsonFormatter(renderMessage: true), Path.Combine(logDirectory, "BingWallpaper-.jsonl"),
                 rollingInterval: RollingInterval.Day, shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
             .CreateLogger();
+        _fileLogger = fileLogger;
 
         services.AddLogging(logging =>
         {
             logging.ClearProviders();
-            logging.AddSerilog(_fileLogger);
+            logging.AddSerilog(fileLogger);
         });
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();

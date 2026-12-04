@@ -1,9 +1,6 @@
-using System.IO;
 using System.Text.Json;
 using System.Windows;
 using BingWallpaper.Presentation;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace BingWallpaper.Settings;
 
@@ -43,7 +40,7 @@ public class SettingViewModel : BaseViewModel
         CloseCommand = new RelayCommand(Close);
     }
 
-    private void SaveSettings(object parameter)
+    private void SaveSettings(object? parameter)
     {
         try
         {
@@ -63,7 +60,7 @@ public class SettingViewModel : BaseViewModel
         CloseWindow();
     }
 
-    private void Close(object parameter)
+    private void Close(object? parameter)
     {
         CloseWindow();
     }

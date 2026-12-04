@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
+using BingWallpaper.Infrastructure.Windows;
 using BingWallpaper.Settings;
-using BingWallpaper.Windows;
 
-namespace BingWallpaper.Tests.Windows;
+namespace BingWallpaper.Tests.Infrastructure.Windows;
 
 [TestClass]
 public class ReleaseUpdatesTests
@@ -53,6 +54,19 @@ public class ReleaseUpdatesTests
     public async Task CheckReturnsNoUpdateWhenGitHubHasNoRelease()
     {
         using var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        Assert.IsNull(await new ReleaseUpdates(client).CheckAsync(InstalledVersion));
+    }
+
+    [TestMethod]
+    [DataRow("""{"tag_name":"v3.0.0"}""")]
+    [DataRow("""{"tag_name":"v3.0.0","assets":[null,{}]}""")]
+    public async Task CheckReturnsNoUpdateWithoutUsableAssets(string release)
+    {
+        using var client = CreateClient(_ => new HttpResponseMessage
+        {
+            Content = new StringContent(release, Encoding.UTF8, "application/json")
+        });
 
         Assert.IsNull(await new ReleaseUpdates(client).CheckAsync(InstalledVersion));
     }

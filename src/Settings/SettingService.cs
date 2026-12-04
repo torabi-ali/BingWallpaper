@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BingWallpaper.Data;
@@ -22,20 +21,25 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
     public ApplicationSettings LoadData()
     {
         using var configuration = new ConfigurationManager();
-        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json");
+        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json")
+            ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
         configuration.AddJsonStream(defaults);
 
         if (!File.Exists(userSettingsPath))
         {
-            ImportLegacySettings(configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>());
+            ImportLegacySettings(BindSettings(configuration));
         }
 
         configuration.AddJsonFile(userSettingsPath, optional: true);
-        var settings = configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>();
+        var settings = BindSettings(configuration);
         ValidateBasePath(settings);
         settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
         return settings;
     }
+
+    private static ApplicationSettings BindSettings(IConfiguration configuration) =>
+        configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
+            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
 
     public void SaveData(ApplicationSettings applicationSettings)
     {
@@ -61,6 +65,7 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
             document[SettingsSection] = section;
         }
 
+        // The non-null settings record serializes as a JSON object.
         foreach (var (key, value) in JsonSerializer.SerializeToNode(applicationSettings)!.AsObject())
         {
             section[key] = value?.DeepClone();
@@ -95,6 +100,7 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
 
         try
         {
+            // The object that wraps the settings also serializes as a JSON object.
             WriteSettings(JsonSerializer.SerializeToNode(new { ApplicationSettings = settings })!.AsObject(),
                 overwrite: false);
         }
@@ -106,7 +112,8 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
 
     private void WriteSettings(JsonObject document, bool overwrite)
     {
-        var directory = Path.GetDirectoryName(userSettingsPath);
+        var directory = Path.GetDirectoryName(userSettingsPath)
+            ?? throw new IOException("The settings file path has no parent directory.");
         Directory.CreateDirectory(directory);
         var temporaryPath = Path.Combine(directory, Path.GetRandomFileName());
         var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write);

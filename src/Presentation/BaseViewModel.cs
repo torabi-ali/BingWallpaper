@@ -4,7 +4,7 @@ namespace BingWallpaper.Presentation;
 
 public class BaseViewModel : INotifyPropertyChanged
 {
-    public event PropertyChangedEventHandler PropertyChanged;
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool CloseWindowFlag { get; set; }
 

@@ -100,17 +100,41 @@ public class BingDownloaderServiceTests
     }
 
     [TestMethod]
-    public async Task MissingArchiveUrlStopsBeforeTheImageRequest()
+    [DataRow("<images />")]
+    [DataRow("<images><image /></images>")]
+    public async Task MissingArchiveUrlStopsBeforeTheImageRequest(string archive)
     {
         using var db = CreateDatabase();
         using var handler = new StubHttpMessageHandler(request =>
         {
             Assert.AreEqual("/HPImageArchive.aspx", request.RequestUri!.AbsolutePath);
-            return new HttpResponseMessage { Content = new StringContent("<images><image /></images>") };
+            return new HttpResponseMessage { Content = new StringContent(archive) };
         });
 
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CreateService(db, handler).GetBingImageAsync(0));
 
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
+    }
+
+    [TestMethod]
+    [DataRow("<copyright>Test copyright</copyright>")]
+    [DataRow("<headline>A wallpaper</headline>")]
+    public async Task MissingArchiveTextStopsBeforeTheImageRequest(string metadata)
+    {
+        using var db = CreateDatabase();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            Assert.AreEqual("/HPImageArchive.aspx", request.RequestUri!.AbsolutePath);
+            return new HttpResponseMessage
+            {
+                Content = new StringContent($"<images><image><url>{ImageUrl}</url>{metadata}</image></images>")
+            };
+        });
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            CreateService(db, handler).GetBingImageAsync(0));
+        StringAssert.Contains(error.Message, "headline or copyright");
         Assert.AreEqual(0, await db.Images.CountAsync());
         Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
     }

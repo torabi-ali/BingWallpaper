@@ -4,15 +4,15 @@ public class ImageInfo
 {
     public int Id { get; set; }
 
-    public string Name { get; set; }
+    public required string Name { get; set; }
 
-    public string Path { get; set; }
+    public required string Path { get; set; }
 
-    public string Headline { get; set; }
+    public required string Headline { get; set; }
 
-    public string Url { set; get; }
+    public required string Url { get; set; }
 
-    public string Copyright { set; get; }
+    public required string Copyright { get; set; }
 
     public DateTime CreatedOn { set; get; }
 }

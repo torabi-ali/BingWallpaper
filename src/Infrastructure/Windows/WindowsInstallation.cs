@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
 
-namespace BingWallpaper.Windows;
+namespace BingWallpaper.Infrastructure.Windows;
 
 internal sealed class WindowsInstallation : IDisposable
 {
@@ -27,16 +26,19 @@ internal sealed class WindowsInstallation : IDisposable
     private static readonly string MaintenanceExecutable = Path.Combine(InstallDirectory, MaintenanceFileName);
     private static readonly string UpdateHelperExecutable = Path.Combine(InstallDirectory, "BingWallpaper-update.exe");
     private static readonly string PreviousExecutable = Path.Combine(InstallDirectory, "BingWallpaper.previous");
-    private static readonly string ShortcutPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs), ProductName + ".lnk");
+    private static readonly string ProgramsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    private static readonly string ShortcutPath = Path.Combine(ProgramsDirectory, ProductName + ".lnk");
 
-    private FileStream installationLock;
+    private FileStream? installationLock;
 
     public static string DataDirectory { get; } = Path.Combine(LocalAppData, ProductName);
     public static string DatabasePath => Path.Combine(IsInstalled ? DataDirectory : AppContext.BaseDirectory, DatabaseName);
     public static string PendingExecutable { get; } = Path.Combine(InstallDirectory, "BingWallpaper.pending");
-    public static Version CurrentVersion { get; } = ReadVersion(Environment.ProcessPath);
+    public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
     public static bool IsInstalled => IsPackaged && IsRunningFrom(InstalledExecutable);
+
+    private static string ProcessPath => Environment.ProcessPath
+        ?? throw new InvalidOperationException("The BingWallpaper executable path is unavailable.");
 
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An empty location identifies the release bundle.")]
     private static bool IsPackaged => string.IsNullOrEmpty(Assembly.GetExecutingAssembly().Location);
@@ -104,7 +106,7 @@ internal sealed class WindowsInstallation : IDisposable
     {
         try
         {
-            File.Copy(Environment.ProcessPath, UpdateHelperExecutable, overwrite: true);
+            File.Copy(ProcessPath, UpdateHelperExecutable, overwrite: true);
             var startInfo = CreateStartInfo(UpdateHelperExecutable);
             startInfo.ArgumentList.Add(UpdateArgument);
             startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
@@ -144,7 +146,7 @@ internal sealed class WindowsInstallation : IDisposable
         {
             try
             {
-                File.Copy(Environment.ProcessPath, PendingExecutable, overwrite: true);
+                File.Copy(ProcessPath, PendingExecutable, overwrite: true);
                 InstallPendingExecutable();
             }
             finally
@@ -161,7 +163,7 @@ internal sealed class WindowsInstallation : IDisposable
 
     private static void StartUninstall()
     {
-        File.Copy(Environment.ProcessPath, MaintenanceExecutable, overwrite: true);
+        File.Copy(ProcessPath, MaintenanceExecutable, overwrite: true);
 
         // The Windows command processor waits for the helper so it can remove the helper after it exits.
         // The working directory carries the path. Only fixed filenames, a fixed switch and the PID enter the command.
@@ -308,8 +310,11 @@ internal sealed class WindowsInstallation : IDisposable
 
     private static void RegisterInstallation(Version version)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(ShortcutPath));
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", throwOnError: true));
+        Directory.CreateDirectory(ProgramsDirectory);
+        var shellType = Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)
+            ?? throw new InvalidOperationException("Windows Script Host is unavailable.");
+        dynamic shell = Activator.CreateInstance(shellType)
+            ?? throw new InvalidOperationException("Could not start Windows Script Host.");
         try
         {
             dynamic shortcut = shell.CreateShortcut(ShortcutPath);
@@ -394,7 +399,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static string FindLegacyDatabase()
+    private static string? FindLegacyDatabase()
     {
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
         {
@@ -439,7 +444,7 @@ internal sealed class WindowsInstallation : IDisposable
     }
 
     private static bool IsRunningFrom(string executable) =>
-        string.Equals(Environment.ProcessPath, executable, StringComparison.OrdinalIgnoreCase);
+        string.Equals(ProcessPath, executable, StringComparison.OrdinalIgnoreCase);
 
     private static bool Confirm(string message) =>
         MessageBox.Show(message, ProductName, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;

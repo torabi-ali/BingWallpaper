@@ -1,7 +1,5 @@
 using System.Windows;
-using BingWallpaper.Windows;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using BingWallpaper.Infrastructure.Windows;
 
 namespace BingWallpaper.Wallpapers;
 
@@ -49,7 +47,9 @@ public partial class MainWindow : Window
 
             UpdatesButton.Content = "Finishing wallpaper downloads…";
             stage = "waiting for wallpaper downloads";
-            await ((MainViewModel)DataContext).Initialization;
+            var viewModel = DataContext as MainViewModel
+                ?? throw new InvalidOperationException("The wallpaper view model is unavailable.");
+            await viewModel.Initialization;
             stage = "starting the update helper";
             App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
             Application.Current.Shutdown();

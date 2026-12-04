@@ -1,12 +1,10 @@
 using System.Globalization;
-using System.IO;
 using System.Net.Http;
 using System.Xml.Serialization;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace BingWallpaper.Wallpapers;
 
@@ -17,7 +15,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         return applicationDbContext.Images.AsNoTracking().OrderByDescending(p => p.CreatedOn).Skip(pageIndex * pageSize).Take(pageSize).ToListAsync();
     }
 
-    public async Task<ImageInfo> GetBingImageAsync(int index)
+    public async Task<ImageInfo?> GetBingImageAsync(int index)
     {
         var createdOn = DateTime.Today.AddDays(-index);
         var stage = "requesting the Bing wallpaper list";
@@ -43,15 +41,21 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 return null;
             }
 
+            stage = "validating the Bing wallpaper metadata";
+            if (metadata is not { Headline: { } headline, Copyright: { } copyright })
+            {
+                throw new InvalidDataException("Bing did not provide a wallpaper headline or copyright.");
+            }
+
             var fileName = $"{createdOn:yyyy-MM-dd}.jpg";
             stage = "preparing the wallpaper file path";
             var image = new ImageInfo
             {
                 Name = fileName,
                 Path = Path.Combine(settings.BasePath, fileName),
-                Headline = metadata.Headline,
+                Headline = headline,
                 Url = metadata.Url,
-                Copyright = metadata.Copyright,
+                Copyright = copyright,
                 CreatedOn = createdOn
             };
 
@@ -61,7 +65,8 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
 
             using var fileContentStream = await fileResponse.Content.ReadAsStreamAsync();
             stage = "writing the image file";
-            var directory = Path.GetDirectoryName(image.Path);
+            var directory = Path.GetDirectoryName(image.Path)
+                ?? throw new IOException("The wallpaper file path has no parent directory.");
             var temporaryPath = Path.Combine(directory, Path.GetRandomFileName());
             var temporaryFile = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try

@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace BingWallpaper.Windows;
+namespace BingWallpaper.Infrastructure.Windows;
 
 internal sealed class TrayIcon : IDisposable
 {
@@ -11,7 +11,8 @@ internal sealed class TrayIcon : IDisposable
 
     public TrayIcon(Action open, Action openFolder, Action settings, Action exit)
     {
-        _icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath) ?? (Icon)SystemIcons.Application.Clone();
+        _icon = (Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null)
+            ?? (Icon)SystemIcons.Application.Clone();
         _menu = new ContextMenuStrip();
         _menu.Items.Add("Open BingWallpaper", null, (_, _) => open());
         _menu.Items.Add("Open wallpapers folder", null, (_, _) => openFolder());

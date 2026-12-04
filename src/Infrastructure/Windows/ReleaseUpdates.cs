@@ -1,18 +1,17 @@
-using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
-namespace BingWallpaper.Windows;
+namespace BingWallpaper.Infrastructure.Windows;
 
 internal sealed class ReleaseUpdates(HttpClient client)
 {
     private const string Repository = "torabi-ali/BingWallpaper";
     private const string AssetName = "BingWallpaper-win-x64.exe";
 
-    public async Task<ReleaseUpdate> CheckAsync(Version currentVersion)
+    public async Task<ReleaseUpdate?> CheckAsync(Version currentVersion)
     {
         using var response = await client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest")
             .ConfigureAwait(false);
@@ -37,7 +36,7 @@ internal sealed class ReleaseUpdates(HttpClient client)
         }
 
         // Releases from before the built-in installer do not contain this asset.
-        var asset = release.Assets?.FirstOrDefault(asset => asset.Name == AssetName);
+        var asset = release.Assets?.FirstOrDefault(asset => asset?.Name == AssetName);
         if (asset is null)
         {
             return null;
@@ -100,10 +99,10 @@ internal sealed class ReleaseUpdates(HttpClient client)
     }
 
     private sealed record Release(
-        [property: JsonPropertyName("tag_name")] string Tag,
-        [property: JsonPropertyName("assets")] ReleaseAsset[] Assets);
+        [property: JsonPropertyName("tag_name")] string? Tag,
+        [property: JsonPropertyName("assets")] ReleaseAsset?[]? Assets);
 
-    private sealed record ReleaseAsset(string Name, long Size, string Digest);
+    private sealed record ReleaseAsset(string? Name, long Size, string? Digest);
 }
 
 internal sealed record ReleaseUpdate(Version Version, Uri Url, long Size, byte[] Digest);

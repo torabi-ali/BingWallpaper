@@ -2,12 +2,10 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using BingWallpaper.Data.Models;
+using BingWallpaper.Infrastructure.Windows;
 using BingWallpaper.Presentation;
 using BingWallpaper.Settings;
-using BingWallpaper.Windows;
 using MaterialDesignThemes.Wpf;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace BingWallpaper.Wallpapers;
 
@@ -35,8 +33,16 @@ public class MainViewModel : BaseViewModel
 
     public Task Initialization { get; }
 
-    private ImageInfo selectedImage;
-    public ImageInfo SelectedImage { get => selectedImage; set { selectedImage = value; RaisePropertyChanged(nameof(SelectedImage)); } }
+    private ImageInfo? selectedImage;
+    public ImageInfo? SelectedImage
+    {
+        get => selectedImage;
+        set
+        {
+            selectedImage = value;
+            RaisePropertyChanged(nameof(SelectedImage));
+        }
+    }
 
     public MainViewModel()
         : this(App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
@@ -87,7 +93,7 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private void SetWallpaper(object parameter)
+    private void SetWallpaper(object? parameter)
     {
         if (SelectedImage is { } image)
         {
@@ -96,24 +102,24 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private void Setting(object parameter)
+    private void Setting(object? parameter)
     {
         App.ShowSettings();
     }
 
-    private void About(object parameter)
+    private void About(object? parameter)
     {
-        if (SelectedImage is not null)
+        if (SelectedImage is { } image)
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = $"https://bing.com{SelectedImage.Url}",
+                FileName = $"https://bing.com{image.Url}",
                 UseShellExecute = true
             });
         }
     }
 
-    private void Close(object parameter)
+    private void Close(object? parameter)
     {
         CloseWindow();
     }
@@ -151,7 +157,7 @@ public class MainViewModel : BaseViewModel
                 MessageQueue.Clear();
                 MessageQueue.Enqueue("Downloading New Wallpapers ...");
 
-                ImageInfo image;
+                ImageInfo? image;
                 try
                 {
                     image = await bingDownloaderService.GetBingImageAsync(i);

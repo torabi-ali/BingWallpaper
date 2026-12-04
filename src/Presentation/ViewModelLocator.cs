@@ -1,6 +1,5 @@
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace BingWallpaper.Presentation;
 

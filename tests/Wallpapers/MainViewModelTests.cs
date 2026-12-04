@@ -13,9 +13,9 @@ public class MainViewModelTests
     public async Task InitializationLoadsHistoryBeforeDownloadingAndSelectsNewest()
     {
         var today = DateTime.Today;
-        var recent = new ImageInfo { CreatedOn = today.AddDays(-2) };
-        var older = new ImageInfo { CreatedOn = today.AddDays(-5) };
-        var newest = new ImageInfo { CreatedOn = today, Path = "newest.jpg" };
+        var recent = CreateImage(today.AddDays(-2), "recent.jpg");
+        var older = CreateImage(today.AddDays(-5), "older.jpg");
+        var newest = CreateImage(today, "newest.jpg");
         var downloader = new StubDownloader([older, recent], index => index == 0 ? newest : null);
         string? wallpaper = null;
         var viewModel = CreateViewModel(downloader, path => wallpaper = path);
@@ -54,7 +54,7 @@ public class MainViewModelTests
     [STATestMethod]
     public async Task InitializationSkipsDownloadsWhenHistoryIsCurrent()
     {
-        var latest = new ImageInfo { CreatedOn = DateTime.Today };
+        var latest = CreateImage(DateTime.Today, "latest.jpg");
         var downloader = new StubDownloader([latest], _ => throw new AssertFailedException("Unexpected download."));
         var viewModel = CreateViewModel(downloader, _ => { });
         using var messages = viewModel.MessageQueue;
@@ -68,7 +68,7 @@ public class MainViewModelTests
     [STATestMethod]
     public async Task InitializationStopsAfterDownloadFailureAndSelectsWallpaperAlreadyDownloaded()
     {
-        var downloaded = new ImageInfo { CreatedOn = DateTime.Today.AddDays(-6) };
+        var downloaded = CreateImage(DateTime.Today.AddDays(-6), "downloaded.jpg");
         var downloader = new StubDownloader([], index => index == 6 ? downloaded : throw new IOException("Offline."));
         var viewModel = CreateViewModel(downloader, _ => { });
         using var messages = viewModel.MessageQueue;
@@ -79,6 +79,16 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { downloaded }, viewModel.Images);
         Assert.AreSame(downloaded, viewModel.SelectedImage);
     }
+
+    private static ImageInfo CreateImage(DateTime createdOn, string name) => new()
+    {
+        Name = name,
+        Path = name,
+        Url = $"/th?id={name}",
+        Headline = "Test wallpaper",
+        Copyright = "Test copyright",
+        CreatedOn = createdOn
+    };
 
     private static MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper)
     {
@@ -99,10 +109,10 @@ public class MainViewModelTests
                 : Task.FromResult(history);
         }
 
-        public Task<ImageInfo> GetBingImageAsync(int index)
+        public Task<ImageInfo?> GetBingImageAsync(int index)
         {
             Calls.Add($"download:{index}");
-            return Task.FromResult(download(index)!);
+            return Task.FromResult(download(index));
         }
     }
 }

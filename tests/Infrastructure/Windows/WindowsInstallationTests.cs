@@ -1,8 +1,8 @@
 using BingWallpaper.Data.Models;
-using BingWallpaper.Windows;
+using BingWallpaper.Infrastructure.Windows;
 using Microsoft.EntityFrameworkCore;
 
-namespace BingWallpaper.Tests.Windows;
+namespace BingWallpaper.Tests.Infrastructure.Windows;
 
 [TestClass]
 public class WindowsInstallationTests

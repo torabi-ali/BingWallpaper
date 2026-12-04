@@ -6,5 +6,5 @@ public record ApplicationSettings
 
     public int InitialLoadingImageCount { get; set; }
 
-    public string BasePath { get; set; }
+    public string BasePath { get; set; } = string.Empty;
 }

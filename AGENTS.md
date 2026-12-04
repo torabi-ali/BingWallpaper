@@ -10,10 +10,12 @@ Windows slideshow. `src/BingWallpaper.csproj` is the application's only project 
 | `src/Settings/` | Settings window, view model, and application settings storage. |
 | `src/Presentation/` | Shared MVVM components and XAML view model lookup. |
 | `src/Data/` | EF Core context and design-time factory, models, and migrations. |
-| `src/Windows/` | Per-user installation, release updates, registry, and native wallpaper calls. |
+| `src/Infrastructure/Windows/` | Installation, updates, tray icon, registry, and native calls. |
 | `docs/` | Development guide and manual smoke checks. |
 
 `src/App.xaml.cs` registers services and applies SQLite migrations.
+`src/GlobalUsings.cs` contains the app's explicit global imports. The SDK supplies the implicit
+imports.
 
 - Start with a short, ordered checklist. Read the affected code, keep changes focused, and follow `.editorconfig` and the conventions in nearby files. Use file-scoped namespaces, four-space C# indentation, and braces on their own lines.
 - Record future work in [TASKS.md](TASKS.md). Update tickets as work progresses and move completed tickets to Done.
