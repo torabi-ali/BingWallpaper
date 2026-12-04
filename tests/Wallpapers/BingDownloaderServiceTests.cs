@@ -168,6 +168,24 @@ public class BingDownloaderServiceTests
     }
 
     [TestMethod]
+    public async Task LockedWallpaperKeepsItsFileAndLeavesNoHistory()
+    {
+        using var db = CreateDatabase();
+        var path = Path.Combine(WallpaperDirectory, $"{DateTime.Today:yyyy-MM-dd}.jpg");
+        const string priorContents = "Previous wallpaper";
+        File.WriteAllText(path, priorContents);
+        using var locked = File.OpenRead(path);
+        using var handler = new StubHttpMessageHandler(RespondToDownload);
+
+        var failure = await Assert.ThrowsAsync<Exception>(() => CreateService(db, handler).GetBingImageAsync(0));
+
+        Assert.IsTrue(failure is IOException or UnauthorizedAccessException);
+        Assert.AreEqual(priorContents, File.ReadAllText(path));
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        CollectionAssert.AreEqual(new[] { path }, Directory.GetFiles(WallpaperDirectory));
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task HistorySaveFailureRestoresPriorFileAndCanBeRetried(bool hasPriorFile)

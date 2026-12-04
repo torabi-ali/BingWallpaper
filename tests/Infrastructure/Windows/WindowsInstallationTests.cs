@@ -98,6 +98,42 @@ public class WindowsInstallationTests
     }
 
     [TestMethod]
+    public async Task FailedLaunchRetriesRollbackWhileTheExecutableIsInUse()
+    {
+        File.WriteAllText(Installed, "old");
+        File.WriteAllText(Pending, "new");
+        var registrations = new List<string>();
+        var failure = new InvalidOperationException("Launch failed.");
+        Task releaseFile = Task.CompletedTask;
+
+        try
+        {
+            var error = Assert.ThrowsExactly<InvalidOperationException>(() => WindowsInstallation.ReplaceExecutable(
+                Pending, Installed, Previous, () => registrations.Add(File.ReadAllText(Installed)), () =>
+                {
+                    var locked = File.OpenRead(Installed);
+                    releaseFile = Task.Run(async () =>
+                    {
+                        using (locked)
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(250));
+                        }
+                    });
+                    throw failure;
+                }, () => Assert.Fail("Unexpected uninstall.")));
+
+            Assert.AreSame(failure, error);
+            Assert.AreEqual("old", File.ReadAllText(Installed));
+            CollectionAssert.AreEqual(new[] { "new", "old" }, registrations);
+            Assert.IsFalse(File.Exists(Previous));
+        }
+        finally
+        {
+            await releaseFile;
+        }
+    }
+
+    [TestMethod]
     public void LockedExecutableIsKeptAndReplacementCanBeRetried()
     {
         File.WriteAllText(Installed, "old");

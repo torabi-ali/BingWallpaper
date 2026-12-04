@@ -84,13 +84,23 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 var previousPath = File.Exists(image.Path)
                     ? Path.Combine(directory, Path.GetRandomFileName())
                     : null;
-                if (previousPath is null)
+                try
                 {
-                    File.Move(temporaryPath, image.Path);
+                    if (previousPath is not null)
+                    {
+                        File.Copy(image.Path, previousPath);
+                    }
+
+                    File.Move(temporaryPath, image.Path, overwrite: previousPath is not null);
                 }
-                else
+                catch
                 {
-                    File.Replace(temporaryPath, image.Path, previousPath);
+                    if (previousPath is not null)
+                    {
+                        File.Delete(previousPath);
+                    }
+
+                    throw;
                 }
 
                 stage = "saving wallpaper history";

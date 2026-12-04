@@ -64,8 +64,9 @@ defaults in the app. The Settings window saves changes to
 the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
 
 Save updates the known settings and preserves other JSON keys and sections. Save reports an error
-if the app cannot read or replace the file. The Settings window stays open and the app continues
-to use the active settings.
+if the wallpaper folder is unavailable or the app cannot read or replace the file. The Settings
+window stays open and the app continues to use the active settings. If Windows rejects the startup
+choice after Save writes the file, the window stays open so you can retry.
 
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.

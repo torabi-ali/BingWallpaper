@@ -22,6 +22,9 @@ and wallpaper changes.
   failure, check that Settings shows an error, stays open with the edits, and keeps the file and
   active settings intact. Close the stream and save again. Check that the edits take effect,
   including the Windows startup choice, and that Settings closes.
+- Unavailable wallpaper folder. Enter the path of a file in **Base Path** and select **Save**.
+  Check that Settings shows an error, keeps the edits, and leaves the saved settings file intact.
+  Enter a usable folder and save again.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.

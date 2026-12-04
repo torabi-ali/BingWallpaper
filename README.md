@@ -37,7 +37,7 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 * MVVM Architecture
 * .NET 10 LTS
 * SQLite
-* MaterialUI
+* WPF Fluent theme and Material Design in XAML
 * Serilog
 
 ## Install and update
@@ -70,6 +70,7 @@ Windows saves this choice. [Microsoft taskbar guidance][taskbar]
 ## Repository layout
 
 - `src/` contains the WPF app. `Wallpapers/` and `Settings/` each contain their windows, view models, and services.
+- `tests/` contains the automated tests.
 - `docs/` contains the [development guide](docs/development.md) and [manual smoke checks](docs/smoke-checks.md).
 
 

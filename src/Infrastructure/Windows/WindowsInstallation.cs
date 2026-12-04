@@ -80,6 +80,7 @@ internal sealed class WindowsInstallation : IDisposable
             if (Confirm("Uninstall BingWallpaper? Your settings, image history, and wallpapers will be kept."))
             {
                 using var installLock = AcquireLock();
+                ClearUpdateFiles();
                 StartUninstall();
             }
 
@@ -91,14 +92,18 @@ internal sealed class WindowsInstallation : IDisposable
             WaitForExit(helperId);
         }
 
-        installationLock = AcquireLock();
-        // A helper waiting for the lock may still need the staged release.
-        if (TryDelete(UpdateHelperExecutable))
+        var applicationLock = AcquireLock();
+        try
         {
-            TryDelete(PendingExecutable);
-            TryDelete(PreviousExecutable);
+            ClearUpdateFiles();
+        }
+        catch
+        {
+            applicationLock.Dispose();
+            throw;
         }
 
+        installationLock = applicationLock;
         return true;
     }
 
@@ -139,6 +144,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
 
         using var installLock = AcquireLock();
+        ClearUpdateFiles();
         Directory.CreateDirectory(InstallDirectory);
 
         ImportLegacyDatabase();
@@ -253,16 +259,34 @@ internal sealed class WindowsInstallation : IDisposable
         {
             if (replacing)
             {
-                File.Move(previous, installed, overwrite: true);
+                RetryRollback(() => File.Move(previous, installed, overwrite: true));
                 register();
             }
             else
             {
-                File.Delete(installed);
+                RetryRollback(() => File.Delete(installed));
                 unregister();
             }
 
             throw;
+        }
+    }
+
+    private static void RetryRollback(Action restoreFile)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                restoreFile();
+                return;
+            }
+            catch (Exception ex) when (attempt < 20 && (ex is IOException or UnauthorizedAccessException)
+                && (ex.HResult & 0xFFFF) is 5 or 32 or 33)
+            {
+                // Windows can hold the executable briefly after a failed launch.
+                Thread.Sleep(100);
+            }
         }
     }
 
@@ -292,10 +316,26 @@ internal sealed class WindowsInstallation : IDisposable
             File.Delete(path);
             return true;
         }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
+
+    private static void ClearUpdateFiles()
+    {
+        // A running helper still needs the staged release and must acquire the lock before the app starts.
+        if (!TryDelete(UpdateHelperExecutable))
+        {
+            throw new InvalidOperationException("BingWallpaper is finishing an update. Try again shortly.");
+        }
+
+        TryDelete(PendingExecutable);
+        TryDelete(PreviousExecutable);
     }
 
     private static void Uninstall()

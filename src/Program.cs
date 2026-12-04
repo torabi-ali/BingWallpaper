@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using System.Windows;
 using BingWallpaper.Data;
 using BingWallpaper.Infrastructure.Windows;
@@ -48,7 +49,16 @@ internal static class Program
         {
             SetDefaultCulture();
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
-            services.GetRequiredService<ApplicationSettings>().Apply();
+            var settings = services.GetRequiredService<ApplicationSettings>();
+            Directory.CreateDirectory(settings.BasePath);
+            try
+            {
+                settings.ApplyStartup();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
+            }
 
             var app = new App(services);
             app.InitializeComponent();

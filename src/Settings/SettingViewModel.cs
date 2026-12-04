@@ -1,3 +1,4 @@
+using System.Security;
 using System.Text.Json;
 using System.Windows;
 using BingWallpaper.Presentation;
@@ -9,7 +10,7 @@ public class SettingViewModel : BaseViewModel
     private readonly ISettingService settingService;
     private readonly ApplicationSettings savedSettings;
     private readonly ILogger<SettingViewModel> _logger;
-    private readonly Action<ApplicationSettings> _applySettings;
+    private readonly Action<ApplicationSettings> _applyStartup;
     private readonly Action<string> _showSaveError;
 
     public ApplicationSettings ApplicationSettings { get; private set; }
@@ -22,17 +23,17 @@ public class SettingViewModel : BaseViewModel
         : this(App.ServiceProvider.GetRequiredService<ISettingService>(),
             App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
             App.ServiceProvider.GetRequiredService<ILogger<SettingViewModel>>(),
-            settings => settings.Apply(),
-            message => MessageBox.Show(message, "Could not save settings", MessageBoxButton.OK, MessageBoxImage.Error))
+            settings => settings.ApplyStartup(),
+            message => MessageBox.Show(message, "BingWallpaper settings", MessageBoxButton.OK, MessageBoxImage.Error))
     { }
 
     internal SettingViewModel(ISettingService settingService, ApplicationSettings savedSettings,
-        ILogger<SettingViewModel> logger, Action<ApplicationSettings> applySettings, Action<string> showSaveError)
+        ILogger<SettingViewModel> logger, Action<ApplicationSettings> applyStartup, Action<string> showSaveError)
     {
         this.settingService = settingService;
         this.savedSettings = savedSettings;
         _logger = logger;
-        _applySettings = applySettings;
+        _applyStartup = applyStartup;
         _showSaveError = showSaveError;
         ApplicationSettings = savedSettings with { };
 
@@ -42,6 +43,19 @@ public class SettingViewModel : BaseViewModel
 
     private void SaveSettings(object? parameter)
     {
+        var wallpaperPath = Environment.ExpandEnvironmentVariables(ApplicationSettings.BasePath);
+        try
+        {
+            Directory.CreateDirectory(wallpaperPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "Could not prepare the wallpaper folder. {FailureReason}", ex.Message);
+            _showSaveError($"Could not use the wallpaper folder.\n\n{ex.Message}");
+            return;
+        }
+
         try
         {
             settingService.SaveData(ApplicationSettings);
@@ -55,8 +69,18 @@ public class SettingViewModel : BaseViewModel
 
         savedSettings.RunOnStartup = ApplicationSettings.RunOnStartup;
         savedSettings.InitialLoadingImageCount = ApplicationSettings.InitialLoadingImageCount;
-        savedSettings.BasePath = Environment.ExpandEnvironmentVariables(ApplicationSettings.BasePath);
-        _applySettings(savedSettings);
+        savedSettings.BasePath = wallpaperPath;
+        try
+        {
+            _applyStartup(savedSettings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            _logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
+            _showSaveError($"Settings were saved. Windows could not apply the startup choice.\n\n{ex.Message}");
+            return;
+        }
+
         CloseWindow();
     }
 

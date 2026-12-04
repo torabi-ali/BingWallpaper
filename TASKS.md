@@ -34,6 +34,23 @@
 
 ## Done
 
+### T-011 Build and debug in Visual Studio Code
+
+- **Task** — Provide workspace settings for building and debugging the WPF app on Windows.
+- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and the
+  [development guide](docs/development.md#visual-studio-code).
+- **Completion criteria**
+  - [x] Add a default Debug build task and document how to use it. Verify the task builds the
+    solution and produces the executable and symbols.
+  - [x] Start the WPF app with F5 and hit a breakpoint in the C# source.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — The documented VS Code configuration builds the solution and stops at C# breakpoints.
+- **Verification** — VS Code ran the Start Debugging command bound to F5 in a temporary editor
+  profile. The .NET SDK 10.0.404 build task exited with code 0. The debugger opened the configured
+  executable and hit a breakpoint in `Program.Main`. The check used a temporary stop at entry to
+  verify the launch before applying user settings.
+
 ### T-014 Move application setup into Program
 
 - **Task** — Move service registration, Serilog setup, and settings startup into `Program.cs`.
@@ -95,6 +112,8 @@
   configurations. An isolated WPF check used the Settings window to save against malformed and locked
   files, then confirmed that a retry saved the edits and passed the startup choice to the apply
   callback. The check used temporary files and left the Windows startup registry entry untouched.
+  The merge review also checked that Save rejects an unavailable wallpaper folder and that a
+  failed Windows startup change leaves the window open for retry.
 
 ### T-001 Replace NLog with Serilog
 
@@ -156,6 +175,9 @@
   executable, and launch failure. A retry kept the settings, startup entry, shortcut, image history,
   and wallpapers. The registered uninstall command removed the app and its registration, and
   reinstall recovered the retained data.
+  The merge review repeated the isolated Windows checks. It verified that a second launch leaves
+  the staged update available to the helper and that rollback retries while Windows holds the
+  executable after a failed launch.
 
 ### T-008 Add a test project that mirrors the app
 
@@ -217,7 +239,7 @@
 - **Blocked by** — None
 - **Result** — The app enables nullable reference types, validates required data at its sources,
   and uses the SDK's implicit imports alongside the shared imports in
-  [GlobalUsings.cs](src/GlobalUsings.cs).
+  [GlobalUsings.cs](src/Infrastructure/GlobalUsings.cs).
 - **Verification** — Debug and Release built with zero warnings and passed all 53 tests on
   Windows, including duplicate downloads and incomplete Bing and GitHub responses. An isolated
   WPF check verified empty history and the no-update dialog with simulated responses. EF Core
@@ -246,8 +268,9 @@
     the user choose which icons appear outside the overflow area. Verify their choice is kept
     after the app restarts. [Windows tray guidance][tray]
 - **Status** — Blocked
-- **Blocked by** — An interactive Windows 11 taskbar to verify that the visibility choice
-  persists after an app restart.
+- **Blocked by** — A Windows 11 test profile with an interactive taskbar. Enable the icon under
+  **Other system tray icons**, exit, then restart the same executable to verify that the icon stays
+  visible.
 - **Verification** — Debug and Release builds and the Windows x64 single-file publish passed
   with .NET SDK 10.0.404. The published installer exited when declined. Isolated Windows checks
   covered both Close controls, window activation and reuse, tray registration and disposal,
@@ -266,10 +289,12 @@
 - **Completion criteria**
   - [x] Build `BingWallpaper.slnx` in Debug and Release on Windows with the .NET 10 SDK. If the
     test project or GitHub Actions workflow exists, update its target or SDK and run its checks.
-  - [ ] Run with a fresh SQLite database and a copy of a pre-upgrade database. Verify migration,
-    saved image history, and persisted settings using the [smoke checks](docs/smoke-checks.md).
-  - [ ] Publish and launch the self-contained Windows x64 executable using the documented
-    release command. Update the SDK, desktop runtime, and EF tooling references in the docs.
+  - [x] Publish the self-contained Windows x64 executable using the documented release command.
+    Update the SDK, desktop runtime, and EF tooling references in the docs.
+  - [ ] In a Windows test profile, run normal startup with a fresh SQLite database and a copy of a
+    pre-upgrade database. Verify migration, saved image history, and persisted settings.
+  - [ ] Accept installation from the self-contained executable and run the installed-app
+    [smoke checks](docs/smoke-checks.md#installed-app).
 - **Status** — Blocked
 - **Blocked by** — A test Windows profile for the normal app startup, Settings save, and
   installed-app smoke checks.
@@ -280,25 +305,41 @@
   data. The checks confirmed wallpaper selection, preview, and reloaded settings. The documented
   publish command produced the Windows x64 bundle. The bundle showed its install prompt and
   exited with code 0 when declined. The development guide covers the SDK, Desktop Runtime, and
-  EF tool.
+  EF tool. On commit `3fbe94f`, both builds and all 58 tests in each configuration passed with
+  SDK 10.0.404. The isolated database checks also passed again.
 
 ### T-003 Reduce the Windows release size
 
 - **Task** — Minimize the size of `BingWallpaper-win-x64.exe`. Keep the Windows x64 release
   self-contained and use one executable for download, install, and update.
-- **Start with** — The existing [publish command](docs/development.md#windows-release) after
-  T-002. Compare single-file compression and debug symbol options. Use publish options supported
-  by WPF. [Single-file deployment][single-file] and [WPF trimming support][wpf-trimming]
+- **Start with** — The existing [publish command](docs/development.md#windows-release) and the
+  .NET 10 baseline from T-002. Use publish options supported by WPF.
+  [Single-file deployment][single-file] and [WPF trimming support][wpf-trimming]
 - **Completion criteria**
-  - [ ] Publish the baseline and candidates from the same commit with the same SDK and version.
-    Record the byte count for each and select the smallest candidate that passes the smoke checks.
-    Record any measured startup cost if bundle compression is selected.
+  - [x] Publish the baseline and candidates from the same commit with the same SDK and version.
+    Record the byte count for each.
   - [ ] On a clean Windows x64 test environment, install and launch using only the published
     executable. Verify the app can open the database, show a wallpaper, and complete an update.
+    Select the smallest candidate that passes and record the measured startup cost if it uses
+    bundle compression.
   - [ ] Update the documented publish command and the release workflow if it exists. Keep the
     asset name and executable version compatible with `ReleaseUpdates`.
 - **Status** — Blocked
-- **Blocked by** — T-002 provides the .NET 10 publish baseline.
+- **Blocked by** — A clean Windows x64 test profile to install the candidate and verify startup,
+  wallpaper display, and an in-app update. Start with the smallest candidate using
+  `EnableCompressionInSingleFile=true` and `DebugType=none`. Point an older test build at a test
+  release feed that serves the candidate.
+- **Verification** — Four clean publishes from commit `3fbe94f` used .NET SDK 10.0.404. Each
+  produced one executable with file version `2.9.2.0`.
+  - Baseline with embedded symbols — 174,386,323 bytes.
+  - Without symbols — 174,357,651 bytes.
+  - With compression and embedded symbols — 76,155,229 bytes.
+  - With compression and without symbols — 76,127,916 bytes, a 56.3% reduction.
+
+  All four installers showed the confirmation prompt and exited with code 0 when declined. Over
+  five runs per condition, the median time to the prompt rose from 251 ms to 514 ms with fresh
+  bundle extraction and from 229 ms to 314 ms with existing extracted files. Installed app startup
+  and the update still need verification.
 
 ### T-004 Follow the Windows 11 theme and colors
 
@@ -314,7 +355,9 @@
   - [ ] In a Windows contrast theme, verify that text, keyboard focus, and selection remain
     legible. Confirm that wallpaper selection and saving settings still work.
 - **Status** — Blocked
-- **Blocked by** — An interactive Windows test profile for the appearance smoke checks.
+- **Blocked by** — An interactive Windows 11 test profile. Change the app mode, accent, and
+  contrast theme in Windows Settings while both windows are open. Check keyboard focus, wallpaper
+  selection, and Settings save using the [appearance smoke checks](docs/smoke-checks.md#windows-appearance).
 - **Verification** — Isolated WPF checks opened both windows in light and dark mode. With both
   windows open, the checks changed the test app mode and accent and entered and left contrast
   mode. They also checked focus styles, wallpaper selection and preview, and the Save button
@@ -339,29 +382,16 @@
   - [ ] In a test repository or an authorized run, verify the pull request check, matching tag,
     and rejected tag. Document the release trigger and how to verify the generated asset.
 - **Status** — Blocked
-- **Blocked by** — A GitHub test repository or an authorized GitHub Actions run to check the pull
-  request and both tag paths.
+- **Blocked by** — An Actions-enabled GitHub test repository with permission to open a pull request
+  and push test tags. Run the pull request check, a mismatched three-part tag, and the matching tag
+  using the [release verification steps](docs/development.md#verify-the-release).
 - **Verification** — Actionlint and local Debug and Release builds passed with .NET SDK 10.0.404.
   The workflow scripts accepted `v2.9.2`, rejected invalid and mismatched tags, and packaged a
   Windows x64 executable with file version `2.9.2.0`. Simulated GitHub responses checked release
   publication and rejection of invalid asset metadata. The updater used the simulated release
   metadata to download and verify the executable. The development guide covers the release trigger
-  and asset verification.
-
-### T-011 Build and debug in Visual Studio Code
-
-- **Task** — Provide workspace settings for building and debugging the WPF app on Windows.
-- **Start with** — [BingWallpaper.slnx](BingWallpaper.slnx) and the
-  [development guide](docs/development.md#visual-studio-code).
-- **Completion criteria**
-  - [x] Add a default Debug build task and document how to use it. Verify the task builds the
-    solution and produces the executable and symbols.
-  - [ ] Start the WPF app with F5 and hit a breakpoint in the C# source.
-- **Status** — Blocked
-- **Blocked by** — Windows denied the installed VS Code instance access to its program files
-  during the isolated launch check.
-- **Verification** — The build task command succeeded with the .NET 10 SDK. The launch
-  configuration points to the built executable and links to the build task.
+  and asset verification. The origin repository reported zero hosted Actions runs when checked on
+  December 4, 2026.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
