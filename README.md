@@ -43,10 +43,12 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 ## Install and update
 
 Download and run `BingWallpaper-win-x64.exe` from the [latest release](https://github.com/torabi-ali/BingWallpaper/releases/latest).
-BingWallpaper installs for your Windows user and opens when the installation finishes. Open it again from the Start menu.
+BingWallpaper installs for your Windows user and opens when the installation finishes. After you exit the app, start it
+again from the Start menu.
 
-Select **Check for updates** in BingWallpaper to download and install a newer release. To remove the app, close it and use
-**Settings > Apps > Installed apps** in Windows. Uninstall keeps your settings, image history, and downloaded wallpapers.
+Select **Check for updates** in BingWallpaper to download and install a newer release. To remove the app, select **Exit**
+from its system tray menu, then use **Settings > Apps > Installed apps** in Windows. Uninstall keeps your settings, image
+history, and downloaded wallpapers.
 
 If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
 history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
@@ -54,6 +56,16 @@ the old version from Windows.
 
 If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` and read the
 `RenderedMessage` field. See the [logging guide](docs/development.md#logging).
+
+## Use the system tray
+
+Select **Close** or the title bar **X** to hide the window and keep BingWallpaper running. Click
+the BingWallpaper icon in the system tray to reopen the window. Right-click the icon for
+**Open BingWallpaper**, **Open wallpapers folder**, **Settings**, and **Exit**.
+
+If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
+Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.
+Windows saves this choice. [Microsoft taskbar guidance][taskbar]
 
 ## Repository layout
 
@@ -65,3 +77,5 @@ If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` a
 ## License
 
 This project is licensed under the [MIT License](LICENSE.txt). Feel free to use, modify, and distribute this codebase according to the terms and conditions of the license.
+
+[taskbar]: https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows

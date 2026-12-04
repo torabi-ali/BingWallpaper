@@ -7,6 +7,7 @@
 
   <PropertyGroup>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <OutputType>WinExe</OutputType>
     <SatelliteResourceLanguages>En</SatelliteResourceLanguages>
   </PropertyGroup>
@@ -25,6 +26,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="appsettings.json" LogicalName="appsettings.json" />
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
   </ItemGroup>
 
   <ItemGroup>

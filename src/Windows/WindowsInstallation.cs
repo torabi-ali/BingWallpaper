@@ -222,7 +222,7 @@ internal sealed class WindowsInstallation : IDisposable
         {
             if (!parent.WaitForExit(30000))
             {
-                throw new InvalidOperationException("BingWallpaper is still running. Close it and try again.");
+                throw new InvalidOperationException("BingWallpaper is still running. Exit it and try again.");
             }
         }
     }
@@ -419,7 +419,7 @@ internal sealed class WindowsInstallation : IDisposable
             {
                 if (attempt == 20)
                 {
-                    throw new InvalidOperationException("BingWallpaper is already running. Close it and try again.", ex);
+                    throw new InvalidOperationException("BingWallpaper is already running. Exit it and try again.", ex);
                 }
 
                 Thread.Sleep(100);

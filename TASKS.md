@@ -32,28 +32,6 @@
 
 ## Open
 
-### T-007 Add a persistent system tray icon
-
-- **Task** — Keep a system tray icon registered while BingWallpaper runs. Use close-to-tray
-  for the main window and provide **Open BingWallpaper**, **Open wallpapers folder**,
-  **Settings**, and **Exit** actions.
-- **Start with** — [App.xaml.cs](src/App.xaml.cs),
-  [MainWindow.xaml.cs](src/Wallpapers/MainWindow.xaml.cs), and the Settings command in
-  `MainViewModel`.
-- **Completion criteria**
-  - [ ] Both the Close button and the title bar close control hide the main window and keep the
-    app active. Opening from the tray restores the same window and brings it to the front.
-    Repeated open and close actions keep one tray icon.
-  - [ ] **Settings** opens or restores one Settings window even when the main window is hidden.
-    **Open wallpapers folder** opens the configured folder or shows a message if it is missing.
-  - [ ] **Exit** shuts down the app and removes the icon. Windows sign-out and an in-app update
-    can still shut down the process when the main window is hidden.
-  - [ ] Document how users keep the icon visible through Windows taskbar settings. Windows lets
-    the user choose which icons appear outside the overflow area. Verify their choice is kept
-    after the app restarts. [Windows tray guidance][tray]
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-008 Add a test project that mirrors the app
 
 - **Task** — Add `tests/BingWallpaper.Tests.csproj` to the solution. Use MSTest and target the
@@ -180,6 +158,36 @@
   reinstall recovered the retained data.
 
 ## Blocked
+
+### T-007 Add a persistent system tray icon
+
+- **Task** — Keep a system tray icon registered while BingWallpaper runs. Use close-to-tray
+  for the main window and provide **Open BingWallpaper**, **Open wallpapers folder**,
+  **Settings**, and **Exit** actions.
+- **Start with** — [App.xaml.cs](src/App.xaml.cs),
+  [MainWindow.xaml.cs](src/Wallpapers/MainWindow.xaml.cs), and the Settings command in
+  `MainViewModel`.
+- **Completion criteria**
+  - [x] Both the Close button and the title bar close control hide the main window and keep the
+    app active. Opening from the tray restores the same window and brings it to the front.
+    Repeated open and close actions keep one tray icon.
+  - [x] **Settings** opens or restores one Settings window even when the main window is hidden.
+    **Open wallpapers folder** opens the configured folder or shows a message if it is missing.
+  - [x] **Exit** shuts down the app and removes the icon. Windows sign-out and an in-app update
+    can still shut down the process when the main window is hidden.
+  - [ ] Document how users keep the icon visible through Windows taskbar settings. Windows lets
+    the user choose which icons appear outside the overflow area. Verify their choice is kept
+    after the app restarts. [Windows tray guidance][tray]
+- **Status** — Blocked
+- **Blocked by** — An interactive Windows 11 taskbar to verify that the visibility choice
+  persists after an app restart.
+- **Verification** — Debug and Release builds and the Windows x64 single-file publish passed
+  with .NET SDK 10.0.404. The published installer exited when declined. Isolated Windows checks
+  covered both Close controls, window activation and reuse, tray registration and disposal,
+  Settings reuse, the configured folder launch and missing folder warning, and shutdown from
+  **Exit** and a simulated Windows sign-out message. An update with a simulated release
+  completed while the main window was hidden. The [README](README.md#use-the-system-tray)
+  documents the taskbar setting. The isolated desktop had no taskbar to check this setting.
 
 ### T-002 Upgrade to .NET 10 LTS
 

@@ -85,8 +85,7 @@ public class MainViewModel : BaseViewModel
 
     private void Setting(object parameter)
     {
-        var settingWindow = App.ServiceProvider.GetRequiredService<SettingWindow>();
-        settingWindow.Show();
+        App.ShowSettings();
     }
 
     private void About(object parameter)
