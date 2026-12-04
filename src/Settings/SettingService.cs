@@ -1,0 +1,137 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BingWallpaper.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace BingWallpaper.Settings;
+
+public class SettingService(ApplicationDbContext dbContext, string userSettingsPath) : ISettingService
+{
+    private const string SettingsSection = nameof(ApplicationSettings);
+
+    private static readonly JsonNodeOptions NodeOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonDocumentOptions ReadOptions = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip
+    };
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+
+    public ApplicationSettings LoadData()
+    {
+        if (!File.Exists(userSettingsPath))
+        {
+            ImportLegacySettings();
+        }
+
+        using var configuration = new ConfigurationManager();
+        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json")
+            ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
+        configuration.AddJsonStream(defaults).AddJsonFile(userSettingsPath, optional: true);
+
+        var settings = configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
+            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
+        ValidateBasePath(settings);
+        settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
+        return settings;
+    }
+
+    public void SaveData(ApplicationSettings applicationSettings)
+    {
+        ValidateBasePath(applicationSettings);
+
+        JsonObject document;
+        try
+        {
+            using var file = new FileStream(userSettingsPath, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete);
+            using var reader = new StreamReader(file);
+            document = JsonNode.Parse(reader.ReadToEnd(), NodeOptions, ReadOptions) as JsonObject
+                ?? throw new JsonException("The settings file must contain a JSON object.");
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            document = new JsonObject(NodeOptions);
+        }
+
+        if (document[SettingsSection] is null)
+        {
+            document[SettingsSection] = new JsonObject(NodeOptions);
+        }
+
+        var section = document[SettingsSection] as JsonObject
+            ?? throw new JsonException("The ApplicationSettings section must be a JSON object.");
+        section[nameof(ApplicationSettings.RunOnStartup)] = applicationSettings.RunOnStartup;
+        section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
+        section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
+
+        WriteSettings(document, overwrite: true);
+    }
+
+    private void ImportLegacySettings()
+    {
+        var legacy = dbContext.Settings.AsNoTracking().ToDictionary(setting => setting.Key, setting => setting.Value);
+        if (legacy.Count == 0)
+        {
+            return;
+        }
+
+        var overrides = new JsonObject();
+        if (bool.TryParse(legacy.GetValueOrDefault(nameof(ApplicationSettings.RunOnStartup)), out var runOnStartup))
+        {
+            overrides[nameof(ApplicationSettings.RunOnStartup)] = runOnStartup;
+        }
+
+        if (int.TryParse(legacy.GetValueOrDefault(nameof(ApplicationSettings.InitialLoadingImageCount)), out var count))
+        {
+            overrides[nameof(ApplicationSettings.InitialLoadingImageCount)] = count;
+        }
+
+        var basePath = legacy.GetValueOrDefault(nameof(ApplicationSettings.BasePath));
+        if (!string.IsNullOrWhiteSpace(basePath))
+        {
+            overrides[nameof(ApplicationSettings.BasePath)] = basePath;
+        }
+
+        try
+        {
+            WriteSettings(new JsonObject { [SettingsSection] = overrides }, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(userSettingsPath))
+        {
+            // A different app instance saved settings before the import finished.
+        }
+    }
+
+    private void WriteSettings(JsonObject document, bool overwrite)
+    {
+        var directory = Path.GetDirectoryName(userSettingsPath)
+            ?? throw new IOException("The settings file path has no parent directory.");
+        Directory.CreateDirectory(directory);
+        var temporaryPath = Path.Combine(directory, Path.GetRandomFileName());
+        var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write);
+
+        try
+        {
+            using (file)
+            {
+                JsonSerializer.Serialize(file, document, WriteOptions);
+            }
+
+            File.Move(temporaryPath, userSettingsPath, overwrite);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
+    }
+
+    private static void ValidateBasePath(ApplicationSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(settings.BasePath))
+        {
+            throw new ArgumentException("Choose a folder for wallpapers.");
+        }
+    }
+}

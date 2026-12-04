@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/BingWallpaper.csproj" />
+  <Project Path="tests/BingWallpaper.Tests.csproj" />
+</Solution>

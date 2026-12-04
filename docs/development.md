@@ -1,0 +1,191 @@
+# Development
+
+Build on Windows with the [.NET 10 SDK][dotnet-10]. The SDK includes the .NET 10 Desktop Runtime.
+To run the build output on a machine without the SDK, install the .NET 10 Desktop Runtime.
+The self-contained Windows release includes the runtime.
+
+Run `dotnet --version` from the repository root to confirm that the active SDK starts with `10.0`.
+If the command selects a newer SDK, use `dotnet.exe` from a separate .NET 10 SDK installation
+for the PowerShell commands below.
+
+```powershell
+dotnet build .\BingWallpaper.slnx
+dotnet run --project .\src\BingWallpaper.csproj
+```
+
+[`Program.Main`](../src/Program.cs) handles installation commands, configures services and logging,
+applies SQLite migrations, and loads and applies settings. It then loads `App.xaml` and starts
+the WPF message loop. `App.xaml.cs` manages the windows and system tray.
+
+When you run from source, the app stores `BingWallpaper.db` and `Logs` next to the executable. An installed app keeps
+these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations at startup. The default image directory
+is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
+registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
+
+## Automated tests
+
+Run the MSTest suite from the repository root on Windows.
+
+```powershell
+dotnet test .\BingWallpaper.slnx
+```
+
+After package restore, the tests run offline with temporary settings files and SQLite databases.
+Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.cs`, for example
+`tests/Settings/SettingServiceTests.cs`.
+
+- Wallpaper tests cover history order and paging, download scheduling, file and database writes,
+  duplicate images, failed downloads, and retries.
+- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. They also check
+  that Save applies edits after a successful write and keeps Settings open when the file is
+  malformed or locked.
+- Update and installer tests cover release selection, asset verification, interrupted downloads,
+  executable replacement and rollback, and legacy database copy.
+
+Use the [manual smoke checks](smoke-checks.md) for tray interaction, WPF bindings, registry and
+shortcut changes, the desktop wallpaper, and the installed update process.
+
+## Visual Studio Code
+
+1. Open the repository folder in VS Code on Windows. Install the recommended **C#** extension
+   from Microsoft.
+2. Press **Ctrl+Shift+B** to build the solution in Debug mode.
+3. Set a breakpoint in the C# source. In **Run and Debug**, select **Debug BingWallpaper** and
+   press **F5**. VS Code builds the solution before it starts the WPF app.
+
+The build task uses `dotnet` from VS Code's environment. If you have a separate .NET 10 SDK,
+put its directory first on `PATH` before starting VS Code.
+
+## Application settings
+
+`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds these
+defaults in the app. The Settings window saves changes to
+`%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
+the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
+
+Save updates the known settings and preserves other JSON keys and sections. Save reports an error
+if the wallpaper folder is unavailable or the app cannot read or replace the file. The Settings
+window stays open and the app continues to use the active settings. If Windows rejects the startup
+choice after Save writes the file, the window stays open so you can retry.
+
+If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
+it finds them. SQLite stores the image history.
+
+## Logging
+
+`Program` registers Serilog as the file provider for `ILogger<T>`. Serilog writes one JSON record per
+line to `Logs/BingWallpaper-YYYYMMDD.jsonl` and closes the file on exit. The app logs at `Warning`
+and above by default. Successful downloads and images that already exist do not produce entries.
+
+Open the log for the day that the error occurred. Start with `RenderedMessage` for the failed step
+and cause. Use `Timestamp`, `Level`, and `SourceContext` to find related entries. For example, HTTP
+503 while requesting the image means Bing is temporarily unavailable. For a file write error,
+check the configured wallpaper folder, its write permissions, and free space. The `Exception`
+field contains details for further investigation. Review exception text for local paths before
+sharing a record.
+
+The local records keep log messages, exceptions, and typed attributes available for a future
+OpenTelemetry Protocol (OTLP) exporter. Map `RenderedMessage` to the log body, and
+`service.name` and `service.version` to the resource. When Bing returns an HTTP error, the record
+includes the numeric `http.response.status_code` attribute. The app keeps logs on the local device.
+[OpenTelemetry log data model][otel-logs] · [HTTP attributes][otel-http]
+
+## SQLite migrations
+
+Restore the repository's EF Core 10 `dotnet-ef` tool before adding a migration. Replace
+`MigrationName` with a descriptive name. The project contains the EF Core context and the
+design-time factory.
+
+```powershell
+dotnet tool restore
+dotnet tool run dotnet-ef migrations add MigrationName --project .\src\BingWallpaper.csproj `
+    --context ApplicationDbContext --output-dir Data/Migrations
+```
+
+Review the migration and model snapshot in `src/Data/Migrations/`. Check that the migration works with a fresh database and with a copy of an existing database.
+
+## Windows release
+
+Set `<Version>` in `src/BingWallpaper.csproj` to a new three-part version. The release is a
+self-contained executable for 64-bit Windows. The same executable installs the app and runs it from
+`%LOCALAPPDATA%\Programs\BingWallpaper`.
+
+### Installation and update handoff
+
+The running app checks GitHub and verifies the download size, SHA-256 digest, and file version.
+It saves the verified release as `BingWallpaper.pending`. The app starts a temporary copy of
+itself named `BingWallpaper-update.exe` and exits. The copy waits for the app process to exit and
+takes the installation lock before it replaces the executable, updates registration, and restarts
+the app. First install and manual upgrades use the same placement and registration code.
+
+The replacement keeps a backup of the previous executable until restart. If registration or
+process launch fails after replacement, the installer restores the backup. If the update reports
+an error after the app has closed, open BingWallpaper from Start and check for updates again.
+On a successful update, the restarted app waits for the helper to exit and removes the helper
+and backup. Keep support for `--finish-update <process-id>` in later releases so they can perform
+this cleanup. The uninstall handoff still uses `cmd.exe` to remove its own helper after it exits.
+
+### Local publish
+
+```powershell
+dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    -o .\artifacts\windows
+Copy-Item .\artifacts\windows\BingWallpaper.exe .\artifacts\windows\BingWallpaper-win-x64.exe -Force
+```
+
+Run the published executable on a test Windows profile before you push the release tag. Follow the
+[installation and update checks](smoke-checks.md#installed-app).
+
+### GitHub Actions
+
+The [Windows build and release workflow](../.github/workflows/windows.yml) builds pull requests
+on Windows with the .NET 10 SDK and runs the solution tests.
+
+After you merge the version change, tag the release commit and push that tag. Use the exact
+project version with a lowercase `v` prefix. For example, use the commands below for version
+`2.9.2` with the release commit checked out.
+
+```powershell
+git tag v2.9.2
+git push origin v2.9.2
+```
+
+The tag run checks the version, builds the solution, runs the tests, and packages the same
+Windows x64 executable as the local publish. The release job creates a draft with
+`BingWallpaper-win-x64.exe`. It compares the asset name, byte count, and SHA-256 digest from
+GitHub with the local file before it publishes the release as the latest stable release. If a
+failed release job leaves a draft, check the failure and remove the unpublished draft before
+you rerun the job.
+
+### Verify the release
+
+In a test repository with Actions enabled, open a pull request and confirm that **Windows
+build** passes. Push a three-part tag that differs from the project version and confirm that
+**Check release tag** fails and **Publish stable release** is skipped. Push the matching tag
+and confirm that both jobs pass.
+
+From an empty directory on Windows, use the GitHub CLI to check what the updater sees. Set
+`$repository` to the test repository when verifying a test run.
+
+```powershell
+$repository = 'torabi-ali/BingWallpaper'
+$name = 'BingWallpaper-win-x64.exe'
+$release = gh api "repos/$repository/releases/latest" | ConvertFrom-Json
+$release | Select-Object tag_name, draft, prerelease
+$release.assets | Select-Object name, size, digest
+gh release download $release.tag_name --repo $repository --pattern $name
+$file = Get-Item -LiteralPath $name
+$version = $file.VersionInfo
+"v$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
+$file.Length
+'sha256:' + (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+Confirm that the latest release has the expected tag, that both `draft` and `prerelease` are
+false, and that its only asset is `BingWallpaper-win-x64.exe`. Compare the displayed file
+version with the tag and compare the file length and SHA-256 digest with the asset fields.
+
+[dotnet-10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
+[otel-logs]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
+[otel-http]: https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/
