@@ -9,7 +9,8 @@ namespace BingWallpaper.Infrastructure.Windows;
 internal sealed class ReleaseUpdates(HttpClient client)
 {
     private const string Repository = "torabi-ali/BingWallpaper";
-    private const string AssetName = "BingWallpaper-win-x64.exe";
+    private const string AssetName = "BingWallpaper.exe";
+    private const string LegacyAssetName = "BingWallpaper-win-x64.exe";
 
     public async Task<ReleaseUpdate?> CheckAsync(Version currentVersion)
     {
@@ -35,8 +36,8 @@ internal sealed class ReleaseUpdates(HttpClient client)
             return null;
         }
 
-        // Releases from before the built-in installer do not contain this asset.
-        var asset = release.Assets?.FirstOrDefault(asset => asset?.Name == AssetName);
+        var asset = release.Assets?.FirstOrDefault(asset => asset?.Name == AssetName)
+            ?? release.Assets?.FirstOrDefault(asset => asset?.Name == LegacyAssetName);
         if (asset is null)
         {
             return null;
@@ -49,7 +50,7 @@ internal sealed class ReleaseUpdates(HttpClient client)
             throw new InvalidDataException("GitHub did not provide a valid SHA-256 checksum for the update.");
         }
 
-        var url = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}");
+        var url = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{asset.Name}");
         return new ReleaseUpdate(version, url, asset.Size, Convert.FromHexString(asset.Digest[digestPrefix.Length..]));
     }
 

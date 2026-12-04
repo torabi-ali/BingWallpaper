@@ -32,6 +32,96 @@
 
 ## Open
 
+### T-005 Repair GitHub releases and verify client downloads
+
+- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
+  three-part version tags (`vMAJOR.MINOR.PATCH`).
+- **Start with** — The [release instructions](docs/development.md#windows-release),
+  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
+  [ReleaseUpdates.cs](src/Infrastructure/Windows/ReleaseUpdates.cs). Use the app's current SDK
+  requirements.
+- **Completion criteria**
+  - [x] Pull requests build the solution with read-only repository access. Once T-008 exists,
+    run `dotnet test` in CI and make passing tests a condition of release.
+  - [x] Only the release job receives `contents: write`. A mismatched tag and project version,
+    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
+  - [ ] A matching tag publishes the documented Windows x64 build as the latest stable release
+    with `BingWallpaper.exe` and an identical `BingWallpaper-win-x64.exe` for older clients.
+    Check that the executable version matches the tag and that
+    the updater can read the asset name, size, and SHA-256 digest.
+  - [ ] Trace the reported failure from tag push to asset download. Record the first failed step
+    and its cause. Fix it and document how to release a version and retry a failed release.
+  - [ ] Verify on GitHub that a pull request runs the checks, a mismatched tag cannot publish,
+    and a matching tag publishes the tested executable with release notes. Record the run and release URLs.
+  - [ ] Follow the README Download link while signed out. Download the executable from the latest
+    stable release, install it in a clean Windows profile, and check its version.
+  - [ ] From an older installation that supports updates, select **Check for updates**. Verify that
+    it downloads the asset, verifies it, and restarts at the new version with settings and history intact.
+- **Status** — In progress
+- **Blocked by** — Hosted publication and client install checks require an authorized release.
+- **Diagnosis** — The [v3.0.0 run](https://github.com/torabi-ali/BingWallpaper/actions/runs/47365686550)
+  built the executable. Draft 469354160 received it, but the tag lookup returned public release
+  469351437 with no assets. The metadata check failed before publication. The release job now
+  selects one record and uses its ID for upload, verification, and draft publication.
+- **Local verification** — The release step passed six simulated cases covering a new release,
+  an existing draft, a public release sharing a tag with a draft, a repeated run, an incorrect
+  digest, and ambiguous drafts. The Debug build and all 62 application tests passed.
+- **Previous verification** — Actionlint and local Debug and Release builds passed with .NET SDK 10.0.404.
+  The workflow scripts accepted `v2.9.2`, rejected invalid and mismatched tags, and packaged a
+  Windows x64 executable with file version `2.9.2.0`. Simulated GitHub responses checked release
+  publication and rejection of invalid asset metadata. The updater used the simulated release
+  metadata to download and verify the executable. The development guide covers the release trigger
+  and asset verification. The origin repository reported zero hosted Actions runs when checked on
+  December 4, 2026.
+
+### T-015 Refresh wallpapers while the app runs
+
+- **Task** — Keep the slideshow folder current while the app stays in the tray.
+- **Start with** — `src/Wallpapers/MainViewModel.cs`.
+- **Completion criteria**
+  - [ ] Verify that a running app downloads the next day's wallpaper once across a date change.
+  - [ ] Start offline and restore the connection. Verify the app retries without a restart and that download passes cannot overlap.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-016 Open Settings when the wallpaper folder is unavailable
+
+- **Task** — Let the user recover when the configured drive or folder is unavailable at startup.
+- **Start with** — `src/Program.cs`.
+- **Completion criteria**
+  - [ ] Start with an unavailable folder. Verify the app opens, identifies the folder, and lets the user open Settings.
+  - [ ] Select a usable folder and verify that the next download writes there.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-017 Continue catch-up after an unavailable Bing image
+
+- **Task** — Download newer wallpapers when Bing cannot serve an older archive image.
+- **Start with** — `src/Wallpapers/MainViewModel.cs`.
+- **Completion criteria**
+  - [ ] Test a catch-up pass where an older image returns HTTP 404. Verify the failure is logged and today's image and history entry are saved once.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-018 Report failures when Windows cannot set the wallpaper
+
+- **Task** — Check the native call result and tell the user when **Set Wallpaper** fails.
+- **Start with** — `src/Infrastructure/Windows/NativeMethods.cs`.
+- **Completion criteria**
+  - [ ] Test a failed call. Verify the user sees the cause or a recovery step and can select another image.
+  - [ ] Verify a later attempt with a valid image succeeds.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-019 Remove the unused lock screen method
+
+- **Task** — Remove `NativeMethods.SetLockScreen` to keep the Windows code focused on desktop wallpaper.
+- **Start with** — `src/Infrastructure/Windows/NativeMethods.cs`.
+- **Completion criteria**
+  - [ ] Confirm the method has no callers, remove it, and run the solution build and tests.
+- **Status** — Open
+- **Blocked by** — None
+
 ## Done
 
 ### T-011 Build and debug in Visual Studio Code
@@ -310,7 +400,7 @@
 
 ### T-003 Reduce the Windows release size
 
-- **Task** — Minimize the size of `BingWallpaper-win-x64.exe`. Keep the Windows x64 release
+- **Task** — Minimize the size of `BingWallpaper.exe`. Keep the Windows x64 release
   self-contained and use one executable for download, install, and update.
 - **Start with** — The existing [publish command](docs/development.md#windows-release) and the
   .NET 10 baseline from T-002. Use publish options supported by WPF.
@@ -362,36 +452,6 @@
   windows open, the checks changed the test app mode and accent and entered and left contrast
   mode. They also checked focus styles, wallpaper selection and preview, and the Save button
   with temporary settings and registry data.
-
-### T-005 Automate builds and releases with GitHub Actions
-
-- **Task** — Add Windows build checks for pull requests and a GitHub release workflow for
-  three-part version tags (`vMAJOR.MINOR.PATCH`).
-- **Start with** — The [release instructions](docs/development.md#windows-release),
-  [BingWallpaper.csproj](src/BingWallpaper.csproj), and
-  [ReleaseUpdates.cs](src/Infrastructure/Windows/ReleaseUpdates.cs). Use the app's current SDK
-  requirements.
-- **Completion criteria**
-  - [x] Pull requests build the solution with read-only repository access. Once T-008 exists,
-    run `dotnet test` in CI and make passing tests a condition of release.
-  - [x] Only the release job receives `contents: write`. A mismatched tag and project version,
-    failed build, or failed test stops publication. [GitHub workflow permissions][workflow]
-  - [x] A matching tag publishes the documented Windows x64 build as the latest stable release
-    with `BingWallpaper-win-x64.exe`. Check that the executable version matches the tag and that
-    the updater can read the asset name, size, and SHA-256 digest.
-  - [ ] In a test repository or an authorized run, verify the pull request check, matching tag,
-    and rejected tag. Document the release trigger and how to verify the generated asset.
-- **Status** — Blocked
-- **Blocked by** — An Actions-enabled GitHub test repository with permission to open a pull request
-  and push test tags. Run the pull request check, a mismatched three-part tag, and the matching tag
-  using the [release verification steps](docs/development.md#verify-the-release).
-- **Verification** — Actionlint and local Debug and Release builds passed with .NET SDK 10.0.404.
-  The workflow scripts accepted `v2.9.2`, rejected invalid and mismatched tags, and packaged a
-  Windows x64 executable with file version `2.9.2.0`. Simulated GitHub responses checked release
-  publication and rejection of invalid asset metadata. The updater used the simulated release
-  metadata to download and verify the executable. The development guide covers the release trigger
-  and asset verification. The origin repository reported zero hosted Actions runs when checked on
-  December 4, 2026.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
