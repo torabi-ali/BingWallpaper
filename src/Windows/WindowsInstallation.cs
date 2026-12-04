@@ -17,6 +17,7 @@ internal sealed class WindowsInstallation : IDisposable
     private const string UninstallKey = UninstallRoot + @"\" + ProductName;
     private const string UninstallArgument = "--uninstall";
     private const string UpdateArgument = "--apply-update";
+    private const string FinishUpdateArgument = "--finish-update";
     private const string MaintenanceFileName = "BingWallpaper-maintenance.exe";
     private const string DatabaseName = "BingWallpaper.db";
 
@@ -24,6 +25,7 @@ internal sealed class WindowsInstallation : IDisposable
     private static readonly string InstallDirectory = Path.Combine(LocalAppData, "Programs", ProductName);
     private static readonly string InstalledExecutable = Path.Combine(InstallDirectory, "BingWallpaper.exe");
     private static readonly string MaintenanceExecutable = Path.Combine(InstallDirectory, MaintenanceFileName);
+    private static readonly string UpdateHelperExecutable = Path.Combine(InstallDirectory, "BingWallpaper-update.exe");
     private static readonly string PreviousExecutable = Path.Combine(InstallDirectory, "BingWallpaper.previous");
     private static readonly string ShortcutPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), ProductName + ".lnk");
@@ -48,7 +50,20 @@ internal sealed class WindowsInstallation : IDisposable
 
         if (IsRunningFrom(MaintenanceExecutable))
         {
-            RunMaintenance(arguments);
+            if (arguments is not [UninstallArgument, var parentId])
+            {
+                throw new InvalidOperationException("The uninstall command is invalid.");
+            }
+
+            WaitForExit(parentId);
+            using var installLock = AcquireLock();
+            Uninstall();
+            return false;
+        }
+
+        if (IsRunningFrom(UpdateHelperExecutable))
+        {
+            CompleteUpdate(arguments);
             return false;
         }
 
@@ -63,19 +78,44 @@ internal sealed class WindowsInstallation : IDisposable
             if (Confirm("Uninstall BingWallpaper? Your settings, image history, and wallpapers will be kept."))
             {
                 using var installLock = AcquireLock();
-                StartMaintenance(UninstallArgument);
+                StartUninstall();
             }
 
             return false;
         }
 
+        if (arguments is [FinishUpdateArgument, var helperId])
+        {
+            WaitForExit(helperId);
+        }
+
         installationLock = AcquireLock();
-        File.Delete(PreviousExecutable);
-        File.Delete(PendingExecutable);
+        // A helper waiting for the lock may still need the staged release.
+        if (TryDelete(UpdateHelperExecutable))
+        {
+            TryDelete(PendingExecutable);
+            TryDelete(PreviousExecutable);
+        }
+
         return true;
     }
 
-    public void ApplyUpdate() => StartMaintenance(UpdateArgument);
+    public void ApplyUpdate()
+    {
+        try
+        {
+            File.Copy(Environment.ProcessPath, UpdateHelperExecutable, overwrite: true);
+            var startInfo = CreateStartInfo(UpdateHelperExecutable);
+            startInfo.ArgumentList.Add(UpdateArgument);
+            startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
+            using var helper = Process.Start(startInfo);
+        }
+        catch
+        {
+            TryDelete(UpdateHelperExecutable);
+            throw;
+        }
+    }
 
     public void Dispose() => installationLock?.Dispose();
 
@@ -102,8 +142,15 @@ internal sealed class WindowsInstallation : IDisposable
         ImportLegacyDatabase();
         if (!File.Exists(InstalledExecutable) || CurrentVersion > ReadVersion(InstalledExecutable))
         {
-            File.Copy(Environment.ProcessPath, PendingExecutable, overwrite: true);
-            InstallPendingExecutable();
+            try
+            {
+                File.Copy(Environment.ProcessPath, PendingExecutable, overwrite: true);
+                InstallPendingExecutable();
+            }
+            finally
+            {
+                TryDelete(PendingExecutable);
+            }
         }
         else
         {
@@ -112,7 +159,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void StartMaintenance(string operation)
+    private static void StartUninstall()
     {
         File.Copy(Environment.ProcessPath, MaintenanceExecutable, overwrite: true);
 
@@ -121,7 +168,7 @@ internal sealed class WindowsInstallation : IDisposable
         using var process = Process.Start(new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            Arguments = $"/d /v:off /c start \"\" /wait .\\{MaintenanceFileName} {operation} {Environment.ProcessId}"
+            Arguments = $"/d /v:off /c start \"\" /wait .\\{MaintenanceFileName} {UninstallArgument} {Environment.ProcessId}"
                 + $" & del /q {MaintenanceFileName}",
             WorkingDirectory = InstallDirectory,
             UseShellExecute = false,
@@ -129,32 +176,38 @@ internal sealed class WindowsInstallation : IDisposable
         });
     }
 
-    private static void RunMaintenance(string[] arguments)
+    private static void CompleteUpdate(string[] arguments)
     {
-        if (arguments is not [UpdateArgument or UninstallArgument, var parentIdText]
-            || !int.TryParse(parentIdText, out var parentId) || parentId <= 0)
+        if (arguments is not [UpdateArgument, var parentId])
         {
-            throw new InvalidOperationException("The installation command is invalid.");
+            throw new InvalidOperationException("The update command is invalid.");
         }
 
         WaitForExit(parentId);
         using var installLock = AcquireLock();
-        if (arguments[0] == UninstallArgument)
+        try
         {
-            Uninstall();
-            return;
-        }
+            if (!File.Exists(InstalledExecutable) || ReadVersion(InstalledExecutable) != CurrentVersion
+                || ReadVersion(PendingExecutable) <= CurrentVersion)
+            {
+                throw new InvalidOperationException("The update cannot be applied to this installation.");
+            }
 
-        if (!File.Exists(InstalledExecutable) || ReadVersion(PendingExecutable) <= ReadVersion(InstalledExecutable))
+            InstallPendingExecutable(Environment.ProcessId);
+        }
+        finally
         {
-            throw new InvalidOperationException("The update cannot be applied to this installation.");
+            TryDelete(PendingExecutable);
         }
-
-        InstallPendingExecutable();
     }
 
-    private static void WaitForExit(int processId)
+    private static void WaitForExit(string processIdText)
     {
+        if (!int.TryParse(processIdText, out var processId) || processId <= 0 || processId == Environment.ProcessId)
+        {
+            throw new InvalidOperationException("The installation process ID is invalid.");
+        }
+
         Process parent;
         try
         {
@@ -174,7 +227,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void InstallPendingExecutable()
+    private static void InstallPendingExecutable(int? updateHelperId = null)
     {
         var replacing = File.Exists(InstalledExecutable);
         if (replacing)
@@ -186,7 +239,7 @@ internal sealed class WindowsInstallation : IDisposable
         try
         {
             RegisterInstallation(ReadVersion(InstalledExecutable));
-            StartInstalledExecutable();
+            StartInstalledExecutable(updateHelperId);
         }
         catch
         {
@@ -197,28 +250,51 @@ internal sealed class WindowsInstallation : IDisposable
             }
             else
             {
-                UnregisterInstallation();
                 File.Delete(InstalledExecutable);
+                UnregisterInstallation();
             }
 
             throw;
         }
     }
 
-    private static void StartInstalledExecutable()
+    private static void StartInstalledExecutable(int? updateHelperId = null)
     {
-        using var process = Process.Start(new ProcessStartInfo
+        var startInfo = CreateStartInfo(InstalledExecutable);
+        if (updateHelperId is int helperId)
         {
-            FileName = InstalledExecutable,
-            WorkingDirectory = InstallDirectory,
-            UseShellExecute = false
-        });
+            startInfo.ArgumentList.Add(FinishUpdateArgument);
+            startInfo.ArgumentList.Add(helperId.ToString());
+        }
+
+        using var process = Process.Start(startInfo);
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string executable) => new()
+    {
+        FileName = executable,
+        WorkingDirectory = InstallDirectory,
+        UseShellExecute = false
+    };
+
+    private static bool TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static void Uninstall()
     {
         File.Delete(PendingExecutable);
         File.Delete(PreviousExecutable);
+        File.Delete(UpdateHelperExecutable);
         File.Delete(InstalledExecutable);
         UnregisterInstallation();
         NativeMethods.DisableRunOnStartup(InstalledExecutable);

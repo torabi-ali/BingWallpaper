@@ -78,6 +78,21 @@ Set `<Version>` in `src/BingWallpaper.csproj` to a new three-part version. The r
 self-contained executable for 64-bit Windows. The same executable installs the app and runs it from
 `%LOCALAPPDATA%\Programs\BingWallpaper`.
 
+### Installation and update handoff
+
+The running app checks GitHub and verifies the download size, SHA-256 digest, and file version.
+It saves the verified release as `BingWallpaper.pending`. The app starts a temporary copy of
+itself named `BingWallpaper-update.exe` and exits. The copy waits for the app process to exit and
+takes the installation lock before it replaces the executable, updates registration, and restarts
+the app. First install and manual upgrades use the same placement and registration code.
+
+The replacement keeps a backup of the previous executable until restart. If registration or
+process launch fails after replacement, the installer restores the backup. If the update reports
+an error after the app has closed, open BingWallpaper from Start and check for updates again.
+On a successful update, the restarted app waits for the helper to exit and removes the helper
+and backup. Keep support for `--finish-update <process-id>` in later releases so they can perform
+this cleanup. The uninstall handoff still uses `cmd.exe` to remove its own helper after it exits.
+
 ### Local publish
 
 ```powershell

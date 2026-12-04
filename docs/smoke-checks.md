@@ -37,18 +37,31 @@ wallpaper changes.
 
 ## Installed app
 
-- First install. Run `BingWallpaper-win-x64.exe` from Downloads and cancel. Confirm it leaves the app uninstalled. Run it
-  again and confirm. Check that the app opens, appears in Start and Installed apps, and writes its database to
-  `%LOCALAPPDATA%\BingWallpaper`. If startup is enabled, verify that it runs the installed executable when you sign in.
+- First install. In a standard Windows user profile, run `BingWallpaper-win-x64.exe` from Downloads
+  and cancel. Confirm it leaves the app uninstalled. Run it again and confirm. Check that the app
+  opens without elevation, appears in Start and Installed apps, and writes its database to
+  `%LOCALAPPDATA%\BingWallpaper`. If startup is enabled, verify that it runs the installed
+  executable when you sign in.
 - Legacy install. Close an older Inno Setup installation with image history. Install the new version and verify that it
   shows the old history. If the per-user settings file was absent, check that it imports legacy settings. Confirm the
   old database is still present.
-- Manual upgrade. Close the installed app and run a higher-version executable from Downloads. Confirm the app opens at
-  the new version with its existing data. Run an older download and confirm the installed version stays in use.
-- In-app update. Start an older built-in installation with a newer stable release available. Select **Check for updates**
-  and first decline the update. Check again and accept. Confirm the app restarts at the newer version with its settings
-  and history. Check once more and confirm it reports no update.
-- Failed update. Disconnect the network during an update. Confirm the installed version still runs. Restore the network
-  and check that retry works.
-- Uninstall. Close the app and uninstall it through Windows Installed apps. Confirm it removes the app, Start menu
-  shortcut, and its startup entry. Reinstall and confirm the app still has its settings, history, and wallpapers.
+- Manual upgrade. Close the installed app and run a higher-version executable from Downloads.
+  Confirm the new version opens at the same install path with its Start shortcut, startup choice,
+  settings, image history, and wallpapers. Run an older download and confirm the installed
+  version stays in use.
+- In-app update. Start an older built-in installation with a newer stable release available.
+  Select **Check for updates** and decline. Check that the version and running app stay the same.
+  Check again and accept. Confirm the app restarts at the newer version. Check the same path,
+  registration, and user data as for the manual upgrade. Confirm the install folder has no
+  `BingWallpaper-update.exe`, `BingWallpaper.pending`, or `BingWallpaper.previous`. Check once
+  more and confirm the app reports no update.
+- Failed download. Interrupt the connection after an update begins downloading. With a test HTTP
+  response, also return an asset with an incorrect size, digest, or file version. Confirm each
+  failure reports an error, keeps the old app running, and allows a retry with a valid asset.
+- Failed replacement. In PowerShell, open the installed executable for reading with
+  `System.IO.FileShare.Read` and keep that stream open. Accept the update. Confirm the helper
+  reports a replacement error and the installed file still has its original version. Close the
+  stream, reopen BingWallpaper, and confirm the update succeeds on retry.
+- Uninstall. Close the app and uninstall it through Windows Installed apps. Confirm it removes
+  the executable, the helper, the Start menu shortcut, the Installed apps entry, and the startup
+  entry. Reinstall and confirm the app still has its settings, history, and wallpapers.

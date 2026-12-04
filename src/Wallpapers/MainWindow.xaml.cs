@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             UpdatesButton.Content = "Finishing wallpaper downloads…";
             stage = "waiting for wallpaper downloads";
             await ((MainViewModel)DataContext).Initialization;
-            stage = "starting the installer";
+            stage = "starting the update helper";
             App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
             Application.Current.Shutdown();
         }

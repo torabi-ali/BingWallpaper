@@ -32,29 +32,6 @@
 
 ## Open
 
-### T-006 Simplify installation and updates
-
-- **Task** — Simplify the existing per-user install and update flow. Keep update checks,
-  downloads, and verification inside the running app. Limit the process handoff to work that
-  requires the app to exit, such as the executable swap and restart.
-- **Start with** — `StartApplication`, `StartMaintenance`, and `InstallPendingExecutable` in
-  [WindowsInstallation.cs](src/Windows/WindowsInstallation.cs), and `CheckForUpdates` in
-  [MainWindow.xaml.cs](src/Wallpapers/MainWindow.xaml.cs).
-- **Completion criteria**
-  - [ ] The normal in-app update path removes an auxiliary process or redundant executable copy
-    from the current `cmd.exe` and maintenance-copy sequence. First install, manual upgrade, and
-    in-app update share the executable placement and registration logic. Document the handoff.
-  - [ ] A standard user can cancel or complete first install. Manual and in-app upgrades retain
-    the install path, shortcuts, startup choice, settings, image history, and wallpapers. An
-    older installer leaves the newer installed version in place. Legacy database import works.
-  - [ ] Keep checks for asset size, SHA-256, and file version. Cancel a prompt, interrupt a
-    download, supply an invalid asset in a test, and simulate a failed replacement. In each
-    case the app keeps or restores the previous installed version and can retry the update.
-  - [ ] Keep the existing uninstall entry point and verify that it still removes app files and
-    registration while retaining user data. Update the install and update smoke checks.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-007 Add a persistent system tray icon
 
 - **Task** — Keep a system tray icon registered while BingWallpaper runs. Use close-to-tray
@@ -168,6 +145,39 @@
   record with its cause and exception after shutdown. The test also checked the service fields,
   numeric HTTP status, timestamp offset, and lack of entries for success and duplicate images.
   The installed log path was checked in code. The app was run from a build output folder.
+
+### T-006 Simplify installation and updates
+
+- **Task** — Simplify the existing per-user install and update flow. Keep update checks,
+  downloads, and verification inside the running app. Limit the process handoff to work that
+  requires the app to exit, such as the executable swap and restart.
+- **Start with** — `StartApplication`, `ApplyUpdate`, and `InstallPendingExecutable` in
+  [WindowsInstallation.cs](src/Windows/WindowsInstallation.cs), and `CheckForUpdates` in
+  [MainWindow.xaml.cs](src/Wallpapers/MainWindow.xaml.cs).
+- **Completion criteria**
+  - [x] The normal in-app update path removes an auxiliary process or redundant executable copy
+    from the current `cmd.exe` and maintenance-copy sequence. First install, manual upgrade, and
+    in-app update share the executable placement and registration logic. Document the handoff.
+  - [x] A standard user can cancel or complete first install. Manual and in-app upgrades retain
+    the install path, shortcuts, startup choice, settings, image history, and wallpapers. An
+    older installer leaves the newer installed version in place. Legacy database import works.
+  - [x] Keep checks for asset size, SHA-256, and file version. Cancel a prompt, interrupt a
+    download, supply an invalid asset in a test, and simulate a failed replacement. In each
+    case the app keeps or restores the previous installed version and can retry the update.
+  - [x] Keep the existing uninstall entry point and verify that it still removes app files and
+    registration while retaining user data. Update the install and update smoke checks.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — In-app updates use one helper to place the verified executable through the shared
+  installation code and restart the app.
+- **Verification** — Debug and Release builds passed on Windows with .NET SDK 10.0.404. The
+  published Windows x64 bundle showed its install prompt and exited cleanly when declined.
+  Isolated Windows checks covered installation, legacy SQLite import, manual upgrades, an older
+  installer, and an in-app update with simulated release responses. The checks confirmed recovery
+  after a canceled update, interrupted transfer, incorrect size, digest or version, locked
+  executable, and launch failure. A retry kept the settings, startup entry, shortcut, image history,
+  and wallpapers. The registered uninstall command removed the app and its registration, and
+  reinstall recovered the retained data.
 
 ## Blocked
 
