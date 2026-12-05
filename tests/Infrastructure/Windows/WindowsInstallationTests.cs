@@ -17,6 +17,32 @@ public class WindowsInstallationTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
+    public void LateUninstallHelperAbandonsExpiredRequest()
+    {
+        Assert.IsFalse(WindowsInstallation.ConfirmUninstallHandoff(Guid.NewGuid().ToString("N")));
+    }
+
+    [TestMethod]
+    public async Task UninstallHelperWaitsForParentConfirmation()
+    {
+        var handoff = Guid.NewGuid().ToString("N");
+        var eventName = $@"Local\BingWallpaper-uninstall-{handoff}";
+        using var proceed = new EventWaitHandle(false, EventResetMode.ManualReset, eventName + "-confirmed");
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, eventName);
+        var helper = Task.Run(() => WindowsInstallation.ConfirmUninstallHandoff(handoff));
+        try
+        {
+            Assert.IsTrue(ready.WaitOne(TimeSpan.FromSeconds(5)));
+            Assert.IsFalse(helper.IsCompleted);
+        }
+        finally
+        {
+            proceed.Set();
+        }
+        Assert.IsTrue(await helper.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void ReplacementInstallsRegistersAndStartsInOrder(bool upgrade)

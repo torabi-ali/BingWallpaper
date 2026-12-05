@@ -34,9 +34,79 @@
 
 ## Open
 
-No open tickets.
+### T-023 Make the photo library resizable and accessible
+
+- **Task** — Implement the [photo library design](docs/windows-ux-plan.md#plan-2--make-the-photo-library-the-main-window).
+- **Start with** — `MainWindow.xaml`, `MainViewModel`, `BingDownloaderService.GetImagesPagedAsync`, and gallery tests.
+- **Completion criteria**
+  - [ ] A user can identify, preview, and apply a photo with a keyboard and Narrator in a snapped or maximized window.
+    Rows expose title and date. The preview and credit fit at the display scales in the plan.
+  - [ ] Load older wallpapers across three page boundaries while refresh runs. Verify order, selection, and absence
+    of skipped or repeated photos. Check a database with an old or invalid first-page setting.
+  - [ ] Show loading, offline, retry, missing-file, and apply results. Disable inapplicable commands. Verify that
+    Show in folder opens the selected file's location and Open image on Bing opens the selected image.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-024 Simplify Settings and connect Windows slideshow setup
+
+- **Task** — Implement the folder picker, slideshow handoff, accessible form, and maintenance information in
+  [Plan 3](docs/windows-ux-plan.md#plan-3--simplify-settings-slideshow-setup-and-maintenance).
+- **Start with** — `SettingWindow.xaml`, `SettingViewModel`, `SettingService`, and `ReleaseUpdates`.
+- **Completion criteria**
+  - [ ] All inputs expose useful names. Browse, paste, Save, and Cancel work with the keyboard. Validation keeps
+    the draft, identifies the failed field or operation, and distinguishes partial success. On startup, a user
+    with a malformed settings file can find the file, repair it, and retry.
+  - [ ] A user can copy the folder and configure a Windows slideshow. Changing the folder preserves access to
+    old files. Remove the count field once gallery paging is available and test legacy settings.
+  - [ ] Settings shows the version and installed maintenance actions. Update feedback distinguishes a current
+    version, an unavailable asset, a failed check, a failed download, and a pending restart.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-025 Make sign-in, hide, and relaunch predictable
+
+- **Task** — Make deliberate launches open the gallery and sign-in launches run quietly with the user's consent.
+- **Start with** — [Plan 1](docs/windows-ux-plan.md#plan-1--make-the-window-and-tray-predictable),
+  `WindowsInstallation.StartApplication`, `NativeMethods`, `App.OnStartup`, and the startup setting.
+- **Completion criteria**
+  - [x] Register a sign-in launch that starts downloads with the gallery hidden. Keep the
+    tray available to open the gallery. Recognize older startup entries during uninstall.
+  - [ ] A new install offers sign-in startup as an opt-in. Upgrade keeps the user's effective setting.
+    Verify startup registration and removal with both old and new argument formats.
+  - [ ] X and Hide to tray keep one instance. A first-use cue explains where to reopen it.
+    Relaunch from Start restores the window without an installation error, including from tray overflow.
+  - [ ] Verify explicit launch, sign-in, sign-out, update restart, and Exit in an interactive Windows profile.
+    Complete the applicable tray and appearance checks in T-007 and T-004.
+- **Verification** — An off-screen WPF check exercised both launch modes, history loading,
+  tray open, and exit. Unit tests cover the sign-in command and matching old startup entries.
+- **Status** — In progress
+- **Blocked by** — None
 
 ## Blocked
+
+### T-022 Redesign the window and tray menus and add uninstall
+
+- **Task** — Implement the shared menu commands, accessible names, and installed-only maintenance actions in
+  [Plan 1](docs/windows-ux-plan.md#plan-1--make-the-window-and-tray-predictable).
+- **Start with** — `MainWindow.xaml`, `TrayIcon`, `App.ExitAsync`, and `WindowsInstallation.StartUninstall`.
+- **Completion criteria**
+  - [x] The tray offers refresh, folder, Settings, and Exit with keyboard access.
+    Repeated refresh requests join one pass. Each Settings request restores the same window and draft.
+  - [x] The tray menu exposes installed-only update and uninstall commands. Cancel keeps the app running.
+    Confirm starts the existing maintenance helper and exits cleanly. A helper launch failure allows retry.
+  - [ ] Check uninstall from the tray and Windows Installed apps in a disposable profile. Verify cleanup,
+    reinstall, and retained settings, history, and wallpapers. Update the README and smoke checks.
+- **Verification** — An isolated Windows installation with a private registry hive passed removal
+  from the window, the hidden tray, and the registered Installed apps command. The executable,
+  helper, shortcut, and registry entries were removed. Reinstall restored the same settings,
+  wallpaper, and history. Escape, default Cancel, Settings drafts, update exclusion, active
+  refresh cancellation, and retry after helper failure were exercised. The source build hid
+  maintenance actions, and Alt+M opened the menu. The solution built with zero warnings and all
+  79 tests passed. The README and smoke checks cover the new menus.
+- **Status** — Blocked
+- **Blocked by** — A disposable signed-in Windows profile for the final check through
+  **Windows Settings > Apps > Installed apps**.
 
 ### T-020 Verify single-installer releases and client updates
 
@@ -176,6 +246,26 @@ No open tickets.
   with temporary settings and registry data.
 
 ## Done
+
+### T-026 Move the app menu to the tray and keep the photo caption visible
+
+- **Result** — The system tray owns the app menu. The gallery keeps its photo actions and
+  Alt+R refresh shortcut. The preview resizes above a wrapping, selectable caption. Long
+  captions scroll and return to the first line when the selection changes.
+- **Verification** — The .NET 10 solution built with zero warnings and all 79 tests passed.
+  An off-screen WPF check verified the preview, final credit line, and both photo buttons at
+  480 × 320, 640 × 400, 900 × 575, and 1280 × 720. It also checked the source-build tray
+  commands and exercised hide, reopen, refresh, and exit. Physical taskbar interaction and
+  per-monitor display scaling were outside this check.
+
+### T-021 Audit the Windows UI and plan its redesign
+
+- **Result** — The [UX review](docs/windows-ux-plan.md) records current behavior, proposed menu contents,
+  the uninstall flow, simplifications, and acceptance checks. T-022 through T-025 track implementation.
+- **Verification** — The Debug solution build and all 77 tests passed. An isolated WPF fixture exercised both
+  windows, theme resources, gallery selection, Settings save, and tray restore and exit. It reproduced three
+  unnamed Settings inputs, a gallery item named for its model type, and an enabled wallpaper action with no
+  selection. Interactive Windows and installed-app checks are listed in the review.
 
 ### T-019 Remove the unused lock screen method
 

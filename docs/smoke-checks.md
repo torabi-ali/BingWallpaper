@@ -5,6 +5,10 @@ the [development guide](development.md). Use a test Windows profile to isolate s
 and wallpaper changes.
 
 - First launch. Confirm the app creates a database next to the executable, downloads images to the configured folder, and shows the images in the main window.
+- Windows sign-in. Enable startup in Settings. Sign out and sign in with a wallpaper due.
+  Check that the tray icon appears, the gallery stays hidden, and the JPEG downloads.
+  Click the tray icon to open the gallery. Exit from the tray, then launch from Start and
+  check that the gallery opens immediately.
 - Repeat launch. Confirm existing images are visible and the app does not add duplicate entries. When changing downloads or retries, also check an interrupted or failed download.
 - Failed wallpaper download. Start with a fresh test database and make Bing unavailable. Wait for
   the download error in the main window, then exit from the tray menu. In today's `BingWallpaper-*.jsonl`
@@ -21,6 +25,10 @@ and wallpaper changes.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
+- Gallery layout. Select a photo with a long title and credit. At the default size and the
+  smallest window size, check that the text wraps below the preview and both photo buttons
+  stay visible. Scroll to the end of a long credit and copy its last line. Select another
+  photo and check that its title, credit, and preview appear together.
 - Failed wallpaper change. In a test Windows profile with at least two saved images, exit
   BingWallpaper from the tray and rename one JPEG in File Explorer. Start BingWallpaper and
   select the history entry for the renamed JPEG. Select **Set Wallpaper**. Check that the dialog
@@ -41,7 +49,7 @@ and wallpaper changes.
   settings file intact. Save a usable **Base Path**. Within five minutes, check that the new JPEG
   appears in that folder and the main window shows one history entry for it. Repeat the startup
   check with the unavailable path and select **No**. Check that the app stays open and the
-  **Settings** button still works.
+  tray **Settings** command still works.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
@@ -49,20 +57,20 @@ and wallpaper changes.
 ## System tray
 
 1. Start BingWallpaper and find its icon in the system tray or the hidden icon menu. Select a
-   saved wallpaper. Use **Close** to hide the window, then select **Open BingWallpaper** from the
+   saved wallpaper. Use **Hide to tray** in the tray menu, then select **Open BingWallpaper** from the
    icon menu. Check that the same wallpaper is selected and the window comes to the front.
    Repeat with the title bar **X** and by clicking the icon. Minimize the window, then reopen it
    from the tray. Check that there is still one icon and the window returns to its normal size.
 2. With the main window hidden, select **Settings** from the tray. Edit a value without saving,
    minimize Settings, and select **Settings** again. Check that the same window and edit return.
-   Open Settings from the main window and confirm it brings the same Settings window forward.
+   Reopen the gallery, then choose **Settings** from the tray and confirm it brings the same edit forward.
    Close Settings, reopen it, and confirm the unsaved edit is gone.
 3. Use **Open wallpapers folder** and check that File Explorer opens the configured folder.
    With a temporary wallpaper folder, rename it while BingWallpaper runs, then select the
    action again. Check that BingWallpaper shows a message and stays running.
 4. On Windows 11, open **Settings > Personalization > Taskbar > Other system tray icons**. Turn
    on **BingWallpaper** and check that its icon moves out of the hidden icon menu. With both
-   BingWallpaper windows open, select **Exit**. Check that the process ends and the icon is gone.
+   BingWallpaper windows open, select **Exit BingWallpaper**. Check that the process ends and the icon is gone.
    Start the same executable again and check that the icon is still visible on the taskbar.
 5. In a Windows test profile, hide the main window and sign out. Verify sign-out completes
    without a prompt from BingWallpaper. In the installed app, accept an update and hide the main
@@ -71,6 +79,11 @@ and wallpaper changes.
 6. Leave the app in the tray across a date change. After Bing publishes its next image, check that
    the slideshow folder receives one new date-named JPEG and the reopened window shows one history
    entry for it. Keep the app running for another check and confirm that the image stays listed once.
+7. Press **Win+B**, select the tray icon, and open its menu with **Shift+F10**. Use the arrow
+   keys to reach each command and Escape to dismiss the menu. In the gallery, press **Alt+R**
+   during a slow refresh, then choose **Refresh wallpapers** from the tray. Verify one download
+   pass, the status in the tray tooltip, and the same selection. In a source build, verify that
+   the tray menu omits **Manage app**.
 
 ## Windows appearance
 
@@ -103,7 +116,7 @@ and wallpaper changes.
   shortcut, startup choice, settings, image history, and wallpapers. Run an older download and
   confirm the installed version stays in use.
 - In-app update. Start an older built-in installation with a newer stable release available.
-  Select **Check for updates** and decline. Check that the version and running app stay the same.
+  Select **Manage app > Check for app updates** and decline. Check that the version and running app stay the same.
   Check again and accept. Confirm the app restarts at the newer version. Check the same path,
   registration, and user data as for the manual upgrade. Confirm the install folder has no
   `BingWallpaper-update.exe`, `BingWallpaper.pending`, or `BingWallpaper.previous`. Check once
@@ -115,7 +128,15 @@ and wallpaper changes.
   `System.IO.FileShare.Read` and keep that stream open. Accept the update. Confirm the helper
   reports a replacement error and the installed file still has its original version. Close the
   stream, reopen BingWallpaper, and confirm the update succeeds on retry.
-- Uninstall. Exit the app from its tray menu and uninstall it through Windows Installed apps.
-  Confirm it removes the executable, the helper, the Start menu shortcut, the Installed apps
-  entry, and the startup entry. Reinstall and confirm the app still has its settings, history,
-  and wallpapers.
+- Uninstall. Use a disposable Windows profile. Enable sign-in startup, save a custom wallpaper
+  folder, and record a JPEG and its history entry. With an unsaved Settings edit, choose
+  **Manage app > Uninstall BingWallpaper…** from the tray. Press Escape, then repeat and select **Return to Settings**.
+  Verify that the edit is still there. Repeat from the tray with the main window hidden.
+- Accept uninstall from the tray during a wallpaper refresh. Verify that the app exits
+  and Windows removes the executable, maintenance helper, Start shortcut, Installed apps entry,
+  and matching startup entry. Reinstall and verify the saved settings, history entry, and JPEG.
+  Repeat through Windows Installed apps after **Exit BingWallpaper**.
+- To test a helper launch failure, create a directory named `BingWallpaper-maintenance.exe` in
+  the disposable install folder. Confirm uninstall and check that the error allows retry and tray
+  refresh works. Remove the empty test directory and repeat uninstall. During an app update,
+  confirm the tray menu disables uninstall and Exit until the update completes or fails.

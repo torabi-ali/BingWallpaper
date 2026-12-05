@@ -146,12 +146,14 @@ public class MainViewModelTests
 
         await viewModel.Initialization;
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
+        StringAssert.Contains(viewModel.RefreshStatus, "Try Refresh wallpapers");
 
         var retry = viewModel.RefreshAsync();
         try
         {
             await retryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.AreSame(retry, viewModel.RefreshAsync());
+            Assert.AreEqual("Checking wallpapers…", viewModel.RefreshStatus);
         }
         finally
         {
@@ -160,6 +162,7 @@ public class MainViewModelTests
         }
 
         await viewModel.RefreshAsync();
+        StringAssert.StartsWith(viewModel.RefreshStatus, "Last checked at ");
         CollectionAssert.AreEqual(new[] { "history:5", "download:0", "download:0" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
         Assert.AreSame(previous, viewModel.SelectedImage);

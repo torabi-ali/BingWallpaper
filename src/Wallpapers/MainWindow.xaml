@@ -4,12 +4,9 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
-        xmlns:presentation="clr-namespace:BingWallpaper.Presentation"
         mc:Ignorable="d"
-        ResizeMode="CanMinimize"
         DataContext="{Binding Source={StaticResource Locator}, Path=MainViewModel}"
-        presentation:CloseAction.CloseCommand="{Binding CloseWindowFlag}"
-        Title="Bing Wallpaper" Name="mainWindow" Height="575" Width="900">
+        Title="BingWallpaper" Name="mainWindow" Height="575" Width="900" MinHeight="320" MinWidth="480">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -19,43 +16,50 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="20">
-        <materialDesign:Snackbar MessageQueue="{Binding MessageQueue}" Margin="0,75,0,0"
+    <Grid Margin="16,12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <GroupBox Grid.RowSpan="3" Header="Previous Images" Margin="0,0,12,0">
+            <ListView ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}"
+                      AutomationProperties.Name="Previous Images" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Image Source="{Binding Path}" ToolTip="{Binding CreatedOn, StringFormat=d}" Height="72" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </GroupBox>
+
+        <Image Grid.Column="1" Source="{Binding SelectedImage.Path}" Stretch="Uniform"
+               AutomationProperties.Name="{Binding SelectedImage.Headline}" ToolTip="{Binding SelectedImage.Headline}" />
+        <materialDesign:Snackbar Grid.Column="1" MessageQueue="{Binding MessageQueue}"
                                  Background="{DynamicResource MessageBoxBackground}"
                                  Foreground="{DynamicResource MessageBoxForeground}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Top" Panel.ZIndex="1000" />
+                                 HorizontalAlignment="Center" VerticalAlignment="Top" />
 
-        <Grid>
-            <GroupBox Header="Previous Images" HorizontalAlignment="left" VerticalAlignment="Top" Panel.ZIndex="100" Grid.Row="0" Grid.Column="0" Height="440">
-                <ListView ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <Image Source="{Binding Path}" ToolTip="{Binding CreatedOn, StringFormat=d}"  Height="72" Width="128" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </GroupBox>
-            <GroupBox Header="{Binding SelectedImage.Headline}" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="100" Grid.Row="0" Grid.Column="1">
-                <StackPanel Orientation="Vertical">
-                    <Image Source="{Binding SelectedImage.Path}" ToolTip="{Binding SelectedImage.Headline}" Height="360" Width="640" />
-                    <TextBox Text="{Binding SelectedImage.Copyright}" Width="640" IsReadOnly="True" />
-                </StackPanel>
-            </GroupBox>
-        </Grid>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" MaxHeight="128"
+                      DataContext="{Binding SelectedImage}" DataContextChanged="CaptionImageChanged"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Copyright, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True"
+                         AutomationProperties.Name="Image credit" BorderThickness="0" Background="Transparent"
+                         Padding="0" />
+            </StackPanel>
+        </ScrollViewer>
 
-        <Button Command="{Binding CloseCommand}" Content="Close" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="100" />
-        <StackPanel Orientation="Horizontal" Margin="0,125,0,0" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-            <Button Command="{Binding AboutCommand}" Content="{materialDesign:PackIcon Information}"
-                    Width="32" Height="32" Padding="0" Margin="0,0,5,0" ToolTip="Information"
-                    AutomationProperties.Name="Information" />
-            <Button Command="{Binding SettingCommand}" Content="{materialDesign:PackIcon Settings}"
-                    Width="32" Height="32" Padding="0" Margin="5,0,0,0" ToolTip="Settings"
-                    AutomationProperties.Name="Settings" />
-            <Button x:Name="UpdatesButton" Content="Check for updates" Margin="12,0,0,0" Click="CheckForUpdates"
-                    Visibility="Collapsed" />
-        </StackPanel>
-        <Button Command="{Binding SetWallpaperCommand}" Content="Set Wallpaper" HorizontalAlignment="Right"
-                VerticalAlignment="Bottom" Width="125" Style="{DynamicResource AccentButtonStyle}" />
-
+        <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,8,0,0" HorizontalAlignment="Right">
+            <Button Command="{Binding AboutCommand}" Content="Open image on _Bing" Margin="0,0,8,0" />
+            <Button Command="{Binding SetWallpaperCommand}" Content="Set Wallpaper"
+                    Style="{DynamicResource AccentButtonStyle}" />
+        </WrapPanel>
     </Grid>
 </Window>

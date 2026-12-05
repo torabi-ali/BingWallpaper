@@ -52,11 +52,16 @@ internal sealed class WindowsInstallation : IDisposable
 
         if (IsRunningFrom(MaintenanceExecutable))
         {
-            if (arguments is not [UninstallArgument, var parentId])
+            if (arguments is not [UninstallArgument, var parentId, var handoff]
+                || !Guid.TryParseExact(handoff, "N", out _))
             {
                 throw new InvalidOperationException("The uninstall command is invalid.");
             }
 
+            if (!ConfirmUninstallHandoff(handoff))
+            {
+                return false;
+            }
             WaitForExit(parentId);
             using var installLock = AcquireLock();
             Uninstall();
@@ -167,21 +172,60 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void StartUninstall()
+    private static string UninstallEventName(string handoff) => $@"Local\BingWallpaper-uninstall-{handoff}";
+
+    internal static bool ConfirmUninstallHandoff(string handoff)
     {
+        var eventName = UninstallEventName(handoff);
+        try
+        {
+            using var ready = EventWaitHandle.OpenExisting(eventName);
+            using var proceed = EventWaitHandle.OpenExisting(eventName + "-confirmed");
+            ready.Set();
+            return proceed.WaitOne(TimeSpan.FromSeconds(30));
+        }
+        catch (WaitHandleCannotBeOpenedException)
+        {
+            // The parent already abandoned this uninstall attempt.
+            return false;
+        }
+    }
+
+    internal static void StartUninstall()
+    {
+        if (!IsInstalled)
+        {
+            throw new InvalidOperationException("Only the installed copy can start uninstall.");
+        }
+
+        var handoff = Guid.NewGuid().ToString("N");
+        var eventName = UninstallEventName(handoff);
+        using var proceed = new EventWaitHandle(false, EventResetMode.ManualReset, eventName + "-confirmed");
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, eventName);
         File.Copy(ProcessPath, MaintenanceExecutable, overwrite: true);
 
         // The Windows command processor waits for the helper so it can remove the helper after it exits.
-        // The working directory carries the path. Only fixed filenames, a fixed switch and the PID enter the command.
+        // The working directory carries the path. The only variable arguments are a PID and a hex GUID.
         using var process = Process.Start(new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            Arguments = $"/d /v:off /c start \"\" /wait .\\{MaintenanceFileName} {UninstallArgument} {Environment.ProcessId}"
+            Arguments = $"/d /v:off /c start \"\" /wait .\\{MaintenanceFileName} {UninstallArgument} {Environment.ProcessId} {handoff}"
                 + $" & del /q {MaintenanceFileName}",
             WorkingDirectory = InstallDirectory,
             UseShellExecute = false,
             CreateNoWindow = true
-        });
+        }) ?? throw new InvalidOperationException("Windows could not start the uninstall command.");
+
+        // Starting cmd.exe does not guarantee that Windows allowed the maintenance executable to run.
+        var elapsed = Stopwatch.StartNew();
+        while (!ready.WaitOne(100))
+        {
+            if (process.HasExited || elapsed.Elapsed >= TimeSpan.FromSeconds(30))
+            {
+                throw new InvalidOperationException("The uninstall helper did not start. BingWallpaper is still installed.");
+            }
+        }
+        proceed.Set();
     }
 
     private static void CompleteUpdate(string[] arguments)
