@@ -24,14 +24,6 @@ public static partial class NativeMethods
         Span = 5
     }
 
-    public static void SetLockScreen(string wallpaper)
-    {
-        using var registryKey = Registry.CurrentUser.OpenSubKey(
-            @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Personalization", true)
-            ?? throw new InvalidOperationException("The Windows lock screen registry key is unavailable.");
-        registryKey.SetValue($"LockScreenImage", wallpaper);
-    }
-
     public static void SetWallpaper(string wallpaper, WallpaperStyle wallpaperStyle = WallpaperStyle.Fill, bool tileWallpaper = false)
     {
         if (!File.Exists(wallpaper))
@@ -44,7 +36,12 @@ public static partial class NativeMethods
         registryKey.SetValue(@"WallpaperStyle", ((int)wallpaperStyle).ToString());
         registryKey.SetValue(@"TileWallpaper", tileWallpaper ? 1.ToString() : 0.ToString());
 
-        if (!SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaper, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE))
+        ApplyDesktopWallpaper(wallpaper, SystemParametersInfo);
+    }
+
+    internal static void ApplyDesktopWallpaper(string wallpaper, Func<int, int, string, int, bool> systemParametersInfo)
+    {
+        if (!systemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaper, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE))
         {
             var error = Marshal.GetLastPInvokeError();
             throw error == 0
