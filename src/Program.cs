@@ -50,7 +50,6 @@ internal static class Program
             SetDefaultCulture();
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
             var settings = services.GetRequiredService<ApplicationSettings>();
-            Directory.CreateDirectory(settings.BasePath);
             try
             {
                 settings.ApplyStartup();
@@ -101,7 +100,7 @@ internal static class Program
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
-        services.AddTransient<MainViewModel>();
+        services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
         services.AddTransient<SettingViewModel>();
         services.AddTransient<SettingWindow>();

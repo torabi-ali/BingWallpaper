@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security;
 using System.Windows;
 using System.Windows.Markup;
+using System.Windows.Threading;
 using BingWallpaper.Infrastructure.Windows;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
@@ -13,6 +15,8 @@ public partial class App : Application
 {
     private readonly IServiceProvider _services;
     private TrayIcon? _trayIcon;
+    private DispatcherTimer? _wallpaperRefreshTimer;
+    private MainViewModel? _mainViewModel;
 
     public static IServiceProvider ServiceProvider => (Current as App)?._services
         ?? throw new InvalidOperationException("Application services are unavailable before startup.");
@@ -29,6 +33,9 @@ public partial class App : Application
             new FrameworkPropertyMetadata(language));
         base.OnStartup(e);
 
+        var wallpaperPath = _services.GetRequiredService<ApplicationSettings>().BasePath;
+        var wallpaperFolderReady = TryPrepareWallpaperFolder(wallpaperPath);
+
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -37,12 +44,49 @@ public partial class App : Application
             args.Cancel = true;
             window.Hide();
         };
-        _trayIcon = new TrayIcon(() => ShowWindow(window), OpenWallpapersFolder, ShowSettings, Shutdown);
+        _trayIcon = new TrayIcon(() => ShowWindow(window), OpenWallpapersFolder, ShowSettings,
+            async () => await ExitAsync());
+
+        var viewModel = _services.GetRequiredService<MainViewModel>();
+        _mainViewModel = viewModel;
+        _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+        _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
+        _wallpaperRefreshTimer.Start();
         window.Show();
+
+        if (!wallpaperFolderReady && MessageBox.Show(window,
+                $"The wallpapers folder is unavailable.\n\n{wallpaperPath}\n\nOpen Settings to choose another folder?",
+                "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+        {
+            ShowSettings();
+        }
+    }
+
+    internal async Task ExitAsync(Action? prepareExit = null)
+    {
+        if (_wallpaperRefreshTimer is not { IsEnabled: true } timer || _mainViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        timer.Stop();
+        try
+        {
+            await viewModel.StopRefreshAsync();
+            prepareExit?.Invoke();
+            Shutdown();
+        }
+        catch
+        {
+            timer.Start();
+            throw;
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _wallpaperRefreshTimer?.Stop();
+        _ = _mainViewModel?.StopRefreshAsync();
         _trayIcon?.Dispose();
         base.OnExit(e);
     }
@@ -52,6 +96,22 @@ public partial class App : Application
         var window = Current.Windows.OfType<SettingWindow>().FirstOrDefault()
             ?? ServiceProvider.GetRequiredService<SettingWindow>();
         ShowWindow(window);
+    }
+
+    private bool TryPrepareWallpaperFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or SecurityException)
+        {
+            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
+                "Could not prepare the wallpaper folder {WallpaperPath}. {FailureReason}", path, ex.Message);
+            return false;
+        }
     }
 
     private static void ShowWindow(Window window)

@@ -11,20 +11,37 @@ and wallpaper changes.
   file under `Logs`, confirm that one `Error` record gives the wallpaper date, failed step, and cause.
   Check for the `BingWallpaper.Wallpapers.BingDownloaderService` category and an exception. If Bing
   returned an HTTP error, check the numeric `http.response.status_code` attribute. For an installed
-  run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restore the connection and restart the
-  app. Check that the missing wallpaper downloads and appears once in the history.
+  run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restart the app while Bing is still
+  unavailable, then restore the connection while the app runs. Check that the app retries within
+  five minutes of the failed pass and the missing wallpaper appears once in the history.
+- Unavailable archive image. Start with history two days behind. Use test HTTP responses that
+  return 404 for yesterday's image and serve today's image. Check that the same refresh saves
+  today's JPEG and shows one history entry for it. Check the log for one 404 for yesterday. Let
+  another refresh run and confirm there is still one JPEG and one history entry for today.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
+- Failed wallpaper change. In a test Windows profile with at least two saved images, exit
+  BingWallpaper from the tray and rename one JPEG in File Explorer. Start BingWallpaper and
+  select the history entry for the renamed JPEG. Select **Set Wallpaper**. Check that the dialog
+  gives the cause or tells you to select another image. Dismiss the dialog, select a different
+  image, and select **Set Wallpaper** again. Check that Windows shows the second image on the
+  desktop. Restore the first JPEG's name.
 - Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
   make the file invalid JSON and select **Save**. Restore the valid file, open it for reading with
   `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each
   failure, check that Settings shows an error, stays open with the edits, and keeps the file and
   active settings intact. Close the stream and save again. Check that the edits take effect,
   including the Windows startup choice, and that Settings closes.
-- Unavailable wallpaper folder. Enter the path of a file in **Base Path** and select **Save**.
-  Check that Settings shows an error, keeps the edits, and leaves the saved settings file intact.
-  Enter a usable folder and save again.
+- Unavailable wallpaper folder. In a test profile with a wallpaper due for download, close the
+  app and set `ApplicationSettings.BasePath` in `appsettings.json` to a folder on a disconnected
+  drive or to the path of an existing file. Start the app. Check that the main window opens and
+  the warning shows the configured path. Select **Yes** to open **Settings**. Try to save the
+  unavailable path and check that Settings shows an error, keeps the edits, and leaves the
+  settings file intact. Save a usable **Base Path**. Within five minutes, check that the new JPEG
+  appears in that folder and the main window shows one history entry for it. Repeat the startup
+  check with the unavailable path and select **No**. Check that the app stays open and the
+  **Settings** button still works.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
@@ -51,6 +68,9 @@ and wallpaper changes.
    without a prompt from BingWallpaper. In the installed app, accept an update and hide the main
    window during the download. Check that the old process exits and the new version starts with
    one tray icon.
+6. Leave the app in the tray across a date change. After Bing publishes its next image, check that
+   the slideshow folder receives one new date-named JPEG and the reopened window shows one history
+   entry for it. Keep the app running for another check and confirm that the image stays listed once.
 
 ## Windows appearance
 

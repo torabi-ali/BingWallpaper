@@ -46,9 +46,12 @@ For Windows x64, download and run `BingWallpaper.exe` from the [latest release](
 BingWallpaper installs for your Windows user and opens when the installation finishes. After you exit the app, start it
 again from the Start menu.
 
-Select **Check for updates** in BingWallpaper to download and install a newer release. To remove the app, select **Exit**
-from its system tray menu, then use **Settings > Apps > Installed apps** in Windows. Uninstall keeps your settings, image
-history, and downloaded wallpapers.
+Select **Check for updates** in BingWallpaper to download and install a newer release. In-app updates from releases
+with only `BingWallpaper.exe` require version 3.0.1 or later. If an older version does not offer an update, run the
+installer manually.
+
+To remove the app, select **Exit** from its system tray menu, then use **Settings > Apps > Installed apps** in Windows.
+Uninstall keeps your settings, image history, and downloaded wallpapers.
 
 If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
 history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
@@ -62,6 +65,12 @@ If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` a
 Select **Close** or the title bar **X** to hide the window and keep BingWallpaper running. Click
 the BingWallpaper icon in the system tray to reopen the window. Right-click the icon for
 **Open BingWallpaper**, **Open wallpapers folder**, **Settings**, and **Exit**.
+
+While BingWallpaper runs, it checks for new wallpapers every five minutes and retries failed
+downloads automatically.
+
+If the wallpapers folder is unavailable when BingWallpaper starts, the app shows the path and
+offers to open **Settings**. Save a usable **Base Path**. The next download uses that folder.
 
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.

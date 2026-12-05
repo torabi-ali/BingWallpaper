@@ -46,13 +46,12 @@ public partial class MainWindow : Window
             await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
 
             UpdatesButton.Content = "Finishing wallpaper downloads…";
-            stage = "waiting for wallpaper downloads";
-            var viewModel = DataContext as MainViewModel
-                ?? throw new InvalidOperationException("The wallpaper view model is unavailable.");
-            await viewModel.Initialization;
-            stage = "starting the update helper";
-            App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
-            Application.Current.Shutdown();
+            stage = "preparing to restart BingWallpaper";
+            await ((App)Application.Current).ExitAsync(() =>
+            {
+                stage = "starting the update helper";
+                App.ServiceProvider.GetRequiredService<WindowsInstallation>().ApplyUpdate();
+            });
         }
         catch (Exception ex)
         {
