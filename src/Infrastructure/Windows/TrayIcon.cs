@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
+using System.Windows.Input;
+using BingWallpaper.Presentation;
 
 namespace BingWallpaper.Infrastructure.Windows;
 
@@ -8,36 +10,61 @@ internal sealed class TrayIcon : IDisposable
     private readonly Icon _icon;
     private readonly ContextMenuStrip _menu;
     private readonly NotifyIcon _notifyIcon;
+    private readonly AppMenuCommands _commands;
 
-    public TrayIcon(Action open, Action openFolder, Action settings, Action exit)
+    public TrayIcon(AppMenuCommands commands)
     {
+        _commands = commands;
         _icon = (Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null)
             ?? (Icon)SystemIcons.Application.Clone();
         _menu = new ContextMenuStrip();
-        _menu.Items.Add("Open BingWallpaper", null, (_, _) => open());
-        _menu.Items.Add("Open wallpapers folder", null, (_, _) => openFolder());
-        _menu.Items.Add("Settings", null, (_, _) => settings());
+        _menu.Items.Add(Item("&Open BingWallpaper", commands.Open));
+        _menu.Items.Add(Item("&Hide to tray", commands.Hide));
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("Exit", null, (_, _) => exit());
+        _menu.Items.Add(Item("&Refresh wallpapers", commands.Refresh));
+        _menu.Items.Add(Item("Open wallpapers &folder", commands.OpenFolder));
+        _menu.Items.Add(Item("&Settings", commands.Settings));
+        if (commands.IsInstalled)
+        {
+            _menu.Items.Add(new ToolStripSeparator());
+            var manage = new ToolStripMenuItem("&Manage app");
+            manage.DropDownItems.Add(Item("&Check for app updates", commands.Update));
+            manage.DropDownItems.Add(Item("&Uninstall BingWallpaper…", commands.Uninstall));
+            _menu.Items.Add(manage);
+        }
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(Item("E&xit BingWallpaper", commands.Exit));
 
         _notifyIcon = new NotifyIcon
         {
             Icon = _icon,
-            Text = "BingWallpaper",
-            ContextMenuStrip = _menu
+            ContextMenuStrip = _menu,
+            Text = $"BingWallpaper · {commands.Status}"
         };
+        commands.PropertyChanged += UpdateTooltip;
         _notifyIcon.MouseClick += (_, args) =>
         {
             if (args.Button == MouseButtons.Left)
             {
-                open();
+                commands.Open.Execute(null);
             }
         };
         _notifyIcon.Visible = true;
     }
 
+    private static ToolStripMenuItem Item(string text, ICommand command) => new(text) { Command = command };
+
+    private void UpdateTooltip(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(AppMenuCommands.Status))
+        {
+            _notifyIcon.Text = $"BingWallpaper · {_commands.Status}";
+        }
+    }
+
     public void Dispose()
     {
+        _commands.PropertyChanged -= UpdateTooltip;
         _notifyIcon.Dispose();
         _menu.Dispose();
         _icon.Dispose();

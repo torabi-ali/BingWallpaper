@@ -29,11 +29,9 @@ public class MainViewModel : BaseViewModel
 
     public RelayCommand SetWallpaperCommand { get; set; }
 
-    public RelayCommand SettingCommand { get; set; }
-
     public RelayCommand AboutCommand { get; set; }
 
-    public RelayCommand CloseCommand { get; set; }
+    public string RefreshStatus { get; private set; } = "Loading wallpapers…";
 
     public ObservableCollection<ImageInfo> Images { get; set; } = [];
 
@@ -71,9 +69,7 @@ public class MainViewModel : BaseViewModel
             Application.Current.MainWindow, message, "BingWallpaper", MessageBoxButton.OK, MessageBoxImage.Error));
 
         SetWallpaperCommand = new RelayCommand(SetWallpaper);
-        SettingCommand = new RelayCommand(Setting);
         AboutCommand = new RelayCommand(About);
-        CloseCommand = new RelayCommand(Close);
 
         Initialization = _refreshTask = InitializeAsync(_refreshCancellation.Token);
     }
@@ -140,11 +136,6 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private void Setting(object? parameter)
-    {
-        App.ShowSettings();
-    }
-
     private void About(object? parameter)
     {
         if (SelectedImage is { } image)
@@ -155,11 +146,6 @@ public class MainViewModel : BaseViewModel
                 UseShellExecute = true
             });
         }
-    }
-
-    private void Close(object? parameter)
-    {
-        CloseWindow();
     }
 
     private async Task LoadImagesAsync()
@@ -176,22 +162,32 @@ public class MainViewModel : BaseViewModel
 
     private async Task RefreshAsync(bool selectNewest, CancellationToken cancellationToken)
     {
+        SetRefreshStatus("Checking wallpapers…");
         try
         {
-            await Task.Run(() => DownloadImagesAsync(selectNewest, cancellationToken), cancellationToken);
+            var completed = await Task.Run(() => DownloadImagesAsync(selectNewest, cancellationToken), cancellationToken);
+            SetRefreshStatus(completed ? $"Last checked at {DateTime.Now:t}" : "Refresh incomplete. Try Refresh wallpapers.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            SetRefreshStatus("Refresh stopped.");
         }
         catch (Exception ex)
         {
+            SetRefreshStatus("Refresh failed. Try Refresh wallpapers.");
             MessageQueue.Enqueue("Error while downloading new images.");
             logger.LogError(ex, "Could not finish loading new wallpapers. {FailureReason}",
                 ex.GetBaseException().Message);
         }
     }
 
-    private async Task DownloadImagesAsync(bool selectNewest, CancellationToken cancellationToken)
+    private void SetRefreshStatus(string status)
+    {
+        RefreshStatus = status;
+        RaisePropertyChanged(nameof(RefreshStatus));
+    }
+
+    private async Task<bool> DownloadImagesAsync(bool selectNewest, CancellationToken cancellationToken)
     {
         var today = _getToday();
         var days = 0;
@@ -206,11 +202,13 @@ public class MainViewModel : BaseViewModel
         }
 
         List<ImageInfo> downloaded = [];
+        var completed = true;
         for (var index = days - 1; index >= 0; index--)
         {
             // The archive uses offsets. Recompute them on the next pass if the date changes.
             if (cancellationToken.IsCancellationRequested || _getToday() != today)
             {
+                completed = false;
                 break;
             }
 
@@ -224,12 +222,14 @@ public class MainViewModel : BaseViewModel
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                completed = false;
                 break;
             }
             catch (Exception)
             {
                 // The downloader logs the failed step.
                 MessageQueue.Enqueue("Error while downloading new images.");
+                completed = false;
                 break;
             }
         }
@@ -238,6 +238,8 @@ public class MainViewModel : BaseViewModel
         {
             _dispatch(() => SortImages(Images.Concat(downloaded), selectNewest));
         }
+
+        return completed;
     }
 
     private void SortImages(IEnumerable<ImageInfo> images, bool selectNewest)

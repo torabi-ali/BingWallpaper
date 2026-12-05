@@ -3,9 +3,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using BingWallpaper.Infrastructure.Windows;
+using BingWallpaper.Presentation;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
 
@@ -44,21 +46,35 @@ public partial class App : Application
             args.Cancel = true;
             window.Hide();
         };
-        _trayIcon = new TrayIcon(() => ShowWindow(window), OpenWallpapersFolder, ShowSettings,
-            async () => await ExitAsync());
-
         var viewModel = _services.GetRequiredService<MainViewModel>();
         _mainViewModel = viewModel;
+        var commands = new AppMenuCommands(this, window, viewModel);
+        window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
+        System.Windows.Forms.Application.EnableVisualStyles();
+        _trayIcon = new TrayIcon(commands);
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
         _wallpaperRefreshTimer.Start();
-        window.Show();
-
-        if (!wallpaperFolderReady && MessageBox.Show(window,
-                $"The wallpapers folder is unavailable.\n\n{wallpaperPath}\n\nOpen Settings to choose another folder?",
-                "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+        if (!wallpaperFolderReady)
         {
-            ShowSettings();
+            window.ContentRendered += ShowFolderWarning;
+        }
+
+        if (e.Args is not [NativeMethods.SignInArgument])
+        {
+            window.Show();
+        }
+
+        void ShowFolderWarning(object? sender, EventArgs args)
+        {
+            window.ContentRendered -= ShowFolderWarning;
+            var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
+            if (!Directory.Exists(path) && MessageBox.Show(window,
+                    $"The wallpapers folder is unavailable.\n\n{path}\n\nOpen Settings to choose another folder?",
+                    "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            {
+                ShowSettings();
+            }
         }
     }
 
@@ -73,7 +89,10 @@ public partial class App : Application
         try
         {
             await viewModel.StopRefreshAsync();
-            prepareExit?.Invoke();
+            if (prepareExit is not null)
+            {
+                await Task.Run(prepareExit);
+            }
             Shutdown();
         }
         catch
@@ -114,7 +133,7 @@ public partial class App : Application
         }
     }
 
-    private static void ShowWindow(Window window)
+    internal static void ShowWindow(Window window)
     {
         window.Show();
         if (window.WindowState == WindowState.Minimized)
@@ -125,7 +144,7 @@ public partial class App : Application
         window.Activate();
     }
 
-    private static void OpenWallpapersFolder()
+    internal static void OpenWallpapersFolder()
     {
         var path = ServiceProvider.GetRequiredService<ApplicationSettings>().BasePath;
         if (!Directory.Exists(path))

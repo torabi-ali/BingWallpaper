@@ -7,6 +7,7 @@ namespace BingWallpaper.Infrastructure.Windows;
 
 public static partial class NativeMethods
 {
+    internal const string SignInArgument = "--sign-in";
     private const int SPI_SETDESKWALLPAPER = 20;
     private const int SPIF_UPDATEINIFILE = 0x01;
     private const int SPIF_SENDWININICHANGE = 0x02;
@@ -53,15 +54,23 @@ public static partial class NativeMethods
     public static void EnableRunOnStartup()
     {
         using var registryKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
-        registryKey.SetValue(StartupValueName, $"\"{Environment.ProcessPath}\"");
+        var executable = Environment.ProcessPath
+            ?? throw new InvalidOperationException("The BingWallpaper executable path is unavailable.");
+        registryKey.SetValue(StartupValueName, SignInCommand(executable));
     }
+
+    internal static string SignInCommand(string executable) => $"\"{executable}\" {SignInArgument}";
+
+    internal static bool IsStartupCommandFor(string? command, string executable) =>
+        string.Equals(command, SignInCommand(executable), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(command, $"\"{executable}\"", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(command, executable, StringComparison.OrdinalIgnoreCase);
 
     public static void DisableRunOnStartup(string? executable = null)
     {
         using var registryKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
         var name = StartupValueName;
-        if (executable is null || string.Equals((registryKey?.GetValue(name) as string)?.Trim('"'),
-                executable, StringComparison.OrdinalIgnoreCase))
+        if (executable is null || IsStartupCommandFor(registryKey?.GetValue(name) as string, executable))
         {
             registryKey?.DeleteValue(name, false);
         }

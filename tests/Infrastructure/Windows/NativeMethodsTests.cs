@@ -7,6 +7,26 @@ namespace BingWallpaper.Tests.Infrastructure.Windows;
 [TestClass]
 public class NativeMethodsTests
 {
+    private const string InstalledPath = @"C:\Program Files\BingWallpaper\BingWallpaper.exe";
+
+    [TestMethod]
+    public void SignInCommandQuotesTheExecutableAndAddsTheSignInArgument()
+    {
+        Assert.AreEqual($"\"{InstalledPath}\" --sign-in", NativeMethods.SignInCommand(InstalledPath));
+    }
+
+    [TestMethod]
+    [DataRow("\"" + InstalledPath + "\" --sign-in", true)]
+    [DataRow("\"" + InstalledPath + "\"", true)]
+    [DataRow(InstalledPath, true)]
+    [DataRow("\"C:\\Other\\BingWallpaper.exe\" --sign-in", false)]
+    [DataRow("\"" + InstalledPath + "\" --uninstall", false)]
+    [DataRow(null, false)]
+    public void StartupCommandMatchesOnlyTheExpectedInstallation(string? command, bool expected)
+    {
+        Assert.AreEqual(expected, NativeMethods.IsStartupCommandFor(command, InstalledPath));
+    }
+
     [TestMethod]
     public void SetWallpaperRejectsAMissingFile()
     {

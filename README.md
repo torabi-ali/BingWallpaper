@@ -46,12 +46,14 @@ For Windows x64, download and run `BingWallpaper.exe` from the [latest release](
 BingWallpaper installs for your Windows user and opens when the installation finishes. After you exit the app, start it
 again from the Start menu.
 
-Select **Check for updates** in BingWallpaper to download and install a newer release. In-app updates from releases
+Right-click the system tray icon and choose **Manage app > Check for app updates** to install a newer release. In-app updates from releases
 with only `BingWallpaper.exe` require version 3.0.1 or later. If an older version does not offer an update, run the
 installer manually.
 
-To remove the app, select **Exit** from its system tray menu, then use **Settings > Apps > Installed apps** in Windows.
-Uninstall keeps your settings, image history, and downloaded wallpapers.
+To remove BingWallpaper, choose **Manage app > Uninstall BingWallpaper…** from the tray menu.
+Choose **Uninstall** to confirm. Your settings, image history, and downloaded
+wallpapers stay on this PC. To use Windows **Settings > Apps > Installed apps**, exit BingWallpaper first.
+The installed copy includes **Manage app**.
 
 If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
 history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
@@ -62,14 +64,17 @@ If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` a
 
 ## Use the system tray
 
-Select **Close** or the title bar **X** to hide the window and keep BingWallpaper running. Click
-the BingWallpaper icon in the system tray to reopen the window. Right-click the icon for
-**Open BingWallpaper**, **Open wallpapers folder**, **Settings**, and **Exit**.
+When Windows starts BingWallpaper at sign-in, downloads run with the gallery hidden.
+Click the tray icon to open the gallery. Use the title bar **X** to hide it again.
+Right-click the icon to refresh wallpapers, open the wallpapers folder, open Settings, or hide
+the gallery. **Exit BingWallpaper** stops background downloads and closes the app.
 
 While BingWallpaper runs, it checks for new wallpapers every five minutes and retries failed
-downloads automatically.
+downloads automatically. Choose **Refresh wallpapers** for an immediate check. In the window,
+press **Alt+R** to refresh. To use the tray menu with the keyboard, press **Win+B**, select the
+BingWallpaper icon, and press **Shift+F10**.
 
-If the wallpapers folder is unavailable when BingWallpaper starts, the app shows the path and
+If the wallpapers folder is unavailable at startup, the gallery shows the path when it opens and
 offers to open **Settings**. Save a usable **Base Path**. The next download uses that folder.
 
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.

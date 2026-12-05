@@ -123,7 +123,9 @@ process launch fails after replacement, the installer restores the backup. If th
 an error after the app has closed, open BingWallpaper from Start and check for updates again.
 On a successful update, the restarted app waits for the helper to exit and removes the helper
 and backup. Keep support for `--finish-update <process-id>` in later releases so they can perform
-this cleanup. The uninstall handoff still uses `cmd.exe` to remove its own helper after it exits.
+this cleanup. For uninstall, the installed app waits for its maintenance helper to signal that
+it has started. The helper waits for the parent process to exit before it takes the installation
+lock. Windows uses `cmd.exe` to remove the helper after it exits.
 
 ### Local publish
 

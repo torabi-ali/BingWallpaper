@@ -48,11 +48,15 @@ public class ReleaseUpdatesTests
         var digest = "sha256:" + new string('a', 64);
         using var client = CreateClient(_ => new HttpResponseMessage
         {
-            Content = JsonContent.Create(new { tag_name = "v3.0.0", assets = new[]
+            Content = JsonContent.Create(new
+            {
+                tag_name = "v3.0.0",
+                assets = new[]
             {
                 new { name = LegacyAssetName, size = 3, digest },
                 new { name = AssetName, size = 3, digest }
-            } })
+            }
+            })
         });
 
         var update = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);

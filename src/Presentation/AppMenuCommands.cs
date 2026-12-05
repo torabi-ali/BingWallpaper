@@ -1,0 +1,187 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using BingWallpaper.Infrastructure.Windows;
+using BingWallpaper.Settings;
+using BingWallpaper.Wallpapers;
+using Forms = System.Windows.Forms;
+
+namespace BingWallpaper.Presentation;
+
+internal sealed class AppMenuCommands : BaseViewModel
+{
+    private readonly App _app;
+    private readonly MainWindow _window;
+    private readonly MainViewModel _gallery;
+    private string? _maintenanceStatus;
+    private bool _exiting;
+
+    public RelayCommand Open { get; }
+    public RelayCommand Refresh { get; }
+    public RelayCommand OpenFolder { get; }
+    public RelayCommand Settings { get; }
+    public RelayCommand Hide { get; }
+    public RelayCommand Exit { get; }
+    public RelayCommand Update { get; }
+    public RelayCommand Uninstall { get; }
+    public bool IsInstalled => WindowsInstallation.IsInstalled;
+    public string Status => _maintenanceStatus ?? _gallery.RefreshStatus;
+
+    public AppMenuCommands(App app, MainWindow window, MainViewModel gallery)
+    {
+        _app = app;
+        _window = window;
+        _gallery = gallery;
+        Open = new(_ => App.ShowWindow(window));
+        Refresh = new(async _ =>
+        {
+            if (!_exiting)
+            {
+                await gallery.RefreshAsync();
+            }
+        }, _ => !_exiting);
+        OpenFolder = new(_ => App.OpenWallpapersFolder());
+        Settings = new(_ => App.ShowSettings());
+        Hide = new(_ => window.Hide(), _ => window.IsVisible);
+        window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
+        Exit = new(async _ => await ExitAsync(), _ => _maintenanceStatus is null && !_exiting);
+        Update = new(async _ => await RunMaintenanceAsync(uninstall: false), CanManage);
+        Uninstall = new(async _ => await RunMaintenanceAsync(uninstall: true), CanManage);
+        gallery.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.RefreshStatus))
+            {
+                RaisePropertyChanged(nameof(Status));
+            }
+        };
+    }
+
+    private bool CanManage(object? parameter) => IsInstalled && _maintenanceStatus is null && !_exiting;
+
+    private void SetMaintenanceStatus(string? status)
+    {
+        _maintenanceStatus = status;
+        RaisePropertyChanged(nameof(Status));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task ExitAsync(Action? prepareExit = null)
+    {
+        if (_exiting || (prepareExit is null && _maintenanceStatus is not null))
+        {
+            return;
+        }
+
+        _exiting = true;
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            await _app.ExitAsync(prepareExit);
+        }
+        catch
+        {
+            _exiting = false;
+            CommandManager.InvalidateRequerySuggested();
+            throw;
+        }
+    }
+
+    private async Task RunMaintenanceAsync(bool uninstall)
+    {
+        if (!CanManage(null))
+        {
+            return;
+        }
+
+        SetMaintenanceStatus(uninstall ? "Confirm uninstall" : "Checking for app updates…");
+        try
+        {
+            if (uninstall)
+            {
+                if (ConfirmUninstall())
+                {
+                    SetMaintenanceStatus("Preparing to uninstall…");
+                    await ExitAsync(WindowsInstallation.StartUninstall);
+                }
+            }
+            else
+            {
+                await CheckForUpdatesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
+                "BingWallpaper maintenance failed during {Stage}. {FailureReason}", _maintenanceStatus, ex.Message);
+            var message = uninstall ? "Could not start uninstall." : "Could not update BingWallpaper.";
+            ShowMessage($"{message}\n\n{ex.Message}\n\nYou can try again from Manage app.",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            SetMaintenanceStatus(null);
+        }
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        var updater = App.ServiceProvider.GetRequiredService<ReleaseUpdates>();
+        var update = await updater.CheckAsync(WindowsInstallation.CurrentVersion);
+        if (update is null)
+        {
+            ShowMessage($"No update is available for BingWallpaper {WindowsInstallation.CurrentVersion}.",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (ShowMessage($"Download BingWallpaper {update.Version} and restart the app?",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        SetMaintenanceStatus("Downloading app update…");
+        await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
+        SetMaintenanceStatus("Preparing to restart…");
+        var installation = App.ServiceProvider.GetRequiredService<WindowsInstallation>();
+        await ExitAsync(installation.ApplyUpdate);
+    }
+
+    private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+        ?? (_window.IsVisible && _window.WindowState != WindowState.Minimized ? _window : null);
+
+    private MessageBoxResult ShowMessage(string text, MessageBoxButton buttons, MessageBoxImage icon) =>
+        DialogOwner is { } owner ? MessageBox.Show(owner, text, "BingWallpaper", buttons, icon)
+            : MessageBox.Show(text, "BingWallpaper", buttons, icon);
+
+    private bool ConfirmUninstall()
+    {
+        var settings = _app.Windows.OfType<SettingWindow>().FirstOrDefault();
+        var remove = new Forms.TaskDialogButton("&Uninstall");
+        var edit = new Forms.TaskDialogButton("&Return to Settings");
+        var cancel = Forms.TaskDialogButton.Cancel;
+        var page = new Forms.TaskDialogPage
+        {
+            Caption = "BingWallpaper",
+            Heading = "Uninstall BingWallpaper?",
+            Text = "Your wallpapers, settings, and image history will stay on this PC.",
+            AllowCancel = true,
+            DefaultButton = cancel
+        };
+        page.Buttons.Add(remove);
+        if (settings is not null)
+        {
+            page.Text += "\n\nSettings is open. Return to Settings to save any edits.";
+            page.Buttons.Add(edit);
+        }
+        page.Buttons.Add(cancel);
+
+        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)settings ?? _window).Handle;
+        var choice = Forms.TaskDialog.ShowDialog(handle, page);
+        if (choice == edit && settings is not null)
+        {
+            App.ShowWindow(settings);
+        }
+        return choice == remove;
+    }
+}
