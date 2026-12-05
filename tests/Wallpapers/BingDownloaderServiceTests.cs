@@ -104,6 +104,63 @@ public class BingDownloaderServiceTests
     }
 
     [STATestMethod]
+    public async Task CatchUpSavesTodaysWallpaperOnceWhenAnOlderImageReturnsNotFound()
+    {
+        using var db = CreateDatabase();
+        var today = DateTime.Today;
+        var previous = SavedImage(2);
+        previous.CreatedOn = today.AddDays(-2);
+        db.Images.Add(previous);
+        await db.SaveChangesAsync();
+
+        const string olderArchive = "/HPImageArchive.aspx?format=xml&idx=1&n=1&mkt=en-US";
+        const string todaysArchive = "/HPImageArchive.aspx?format=xml&idx=0&n=1&mkt=en-US";
+        const string unavailableImage = "/th?id=OHR.UnavailableWallpaper";
+        var requests = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requests.Add(path);
+            return path switch
+            {
+                olderArchive => ArchiveResponse(unavailableImage),
+                unavailableImage => new HttpResponseMessage(HttpStatusCode.NotFound),
+                todaysArchive => ArchiveResponse(),
+                ImageUrl => ImageResponse(),
+                _ => throw new AssertFailedException($"Unexpected request: {path}")
+            };
+        });
+        var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
+        var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
+            action => action(), _ => { }, () => today);
+        using var messages = viewModel.MessageQueue;
+
+        await viewModel.Initialization;
+        CollectionAssert.AreEqual(new[] { olderArchive, unavailableImage, todaysArchive, ImageUrl }, requests);
+        await viewModel.RefreshAsync();
+        Assert.HasCount(4, requests);
+
+        var error = _logger.Errors.Single();
+        Assert.IsInstanceOfType<HttpRequestException>(error.Exception);
+        Assert.AreEqual(HttpStatusCode.NotFound, ((HttpRequestException)error.Exception).StatusCode);
+        StringAssert.Contains(error.Message, "requesting the image from Bing");
+        StringAssert.Contains(error.Message, $"{today.AddDays(-1):yyyy-MM-dd}");
+
+        var history = await service.GetImagesPagedAsync();
+        CollectionAssert.AreEqual(new[] { ImageUrl, previous.Url }, history.Select(image => image.Url).ToArray());
+        var saved = history[0];
+        Assert.AreEqual(today, saved.CreatedOn);
+        Assert.AreEqual($"{today:yyyy-MM-dd}.jpg", saved.Name);
+        CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
+        CollectionAssert.AreEqual(new[] { saved.Id, previous.Id },
+            viewModel.Images.Select(image => image.Id).ToArray());
+        Assert.AreEqual(saved.Id, viewModel.SelectedImage?.Id);
+    }
+
+    [STATestMethod]
     public async Task RefreshUsesTheWallpaperFolderSavedAfterStartupFailure()
     {
         using var db = CreateDatabase();
@@ -163,30 +220,36 @@ public class BingDownloaderServiceTests
     }
 
     [TestMethod]
-    public async Task FailedHttpDownloadLeavesNoHistoryAndCanBeRetried()
+    [DataRow(1, false, HttpStatusCode.ServiceUnavailable)]
+    [DataRow(0, false, HttpStatusCode.NotFound)]
+    [DataRow(1, true, HttpStatusCode.NotFound)]
+    public async Task FailedHttpDownloadLeavesNoHistoryAndCanBeRetried(int index, bool failArchive,
+        HttpStatusCode status)
     {
         using var db = CreateDatabase();
         var attempts = 0;
         using var handler = new StubHttpMessageHandler(request =>
         {
-            if (request.RequestUri!.AbsolutePath != "/th")
+            var isArchive = request.RequestUri!.AbsolutePath == "/HPImageArchive.aspx";
+            if (isArchive == failArchive && ++attempts == 1)
             {
-                return ArchiveResponse();
+                return new HttpResponseMessage(status);
             }
 
-            return ++attempts == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ImageResponse();
+            return isArchive ? ArchiveResponse() : ImageResponse();
         });
         var service = CreateService(db, handler);
 
-        var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => service.GetBingImageAsync(0));
+        var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => service.GetBingImageAsync(index));
 
-        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, error.StatusCode);
+        Assert.AreEqual(status, error.StatusCode);
         Assert.AreSame(error, _logger.Errors.Single().Exception);
-        StringAssert.Contains(_logger.Errors.Single().Message, "requesting the image from Bing");
+        var failedStage = failArchive ? "requesting the Bing wallpaper list" : "requesting the image from Bing";
+        StringAssert.Contains(_logger.Errors.Single().Message, failedStage);
         Assert.AreEqual(0, await db.Images.CountAsync());
         Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
 
-        var retried = await service.GetBingImageAsync(0);
+        var retried = await service.GetBingImageAsync(index);
 
         Assert.IsNotNull(retried);
         Assert.HasCount(1, await db.Images.ToListAsync());

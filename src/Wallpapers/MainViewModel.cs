@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Security;
 using System.Windows;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Infrastructure.Windows;
@@ -18,6 +20,7 @@ public class MainViewModel : BaseViewModel
     private readonly ILogger<MainViewModel> logger;
     private readonly Action<Action> _dispatch;
     private readonly Action<string> _setWallpaper;
+    private readonly Action<string> _showWallpaperError;
     private readonly Func<DateTime> _getToday;
     private CancellationTokenSource _refreshCancellation = new();
     private Task _refreshTask;
@@ -56,7 +59,7 @@ public class MainViewModel : BaseViewModel
 
     internal MainViewModel(ApplicationSettings applicationSettings, IBingDownloaderService bingDownloaderService,
         ILogger<MainViewModel> logger, Action<Action> dispatch, Action<string> setWallpaper,
-        Func<DateTime>? getToday = null)
+        Func<DateTime>? getToday = null, Action<string>? showWallpaperError = null)
     {
         this.applicationSettings = applicationSettings;
         this.bingDownloaderService = bingDownloaderService;
@@ -64,6 +67,8 @@ public class MainViewModel : BaseViewModel
         _dispatch = dispatch;
         _setWallpaper = setWallpaper;
         _getToday = getToday ?? (() => DateTime.Today);
+        _showWallpaperError = showWallpaperError ?? (message => MessageBox.Show(
+            Application.Current.MainWindow, message, "BingWallpaper", MessageBoxButton.OK, MessageBoxImage.Error));
 
         SetWallpaperCommand = new RelayCommand(SetWallpaper);
         SettingCommand = new RelayCommand(Setting);
@@ -120,8 +125,18 @@ public class MainViewModel : BaseViewModel
     {
         if (SelectedImage is { } image)
         {
-            MessageQueue.Enqueue("Trying to Set Wallpaper.");
-            _setWallpaper(image.Path);
+            try
+            {
+                _setWallpaper(image.Path);
+            }
+            catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException
+                or SecurityException)
+            {
+                logger.LogWarning(ex, "Could not set the wallpaper to {WallpaperPath}. {FailureReason}",
+                    image.Path, ex.Message);
+                _showWallpaperError(
+                    $"Could not set the wallpaper.\n\n{ex.Message}\n\nSelect another image and try again.");
+            }
         }
     }
 

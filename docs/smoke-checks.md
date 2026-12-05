@@ -14,9 +14,19 @@ and wallpaper changes.
   run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restart the app while Bing is still
   unavailable, then restore the connection while the app runs. Check that the app retries within
   five minutes of the failed pass and the missing wallpaper appears once in the history.
+- Unavailable archive image. Start with history two days behind. Use test HTTP responses that
+  return 404 for yesterday's image and serve today's image. Check that the same refresh saves
+  today's JPEG and shows one history entry for it. Check the log for one 404 for yesterday. Let
+  another refresh run and confirm there is still one JPEG and one history entry for today.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
+- Failed wallpaper change. In a test Windows profile with at least two saved images, exit
+  BingWallpaper from the tray and rename one JPEG in File Explorer. Start BingWallpaper and
+  select the history entry for the renamed JPEG. Select **Set Wallpaper**. Check that the dialog
+  gives the cause or tells you to select another image. Dismiss the dialog, select a different
+  image, and select **Set Wallpaper** again. Check that Windows shows the second image on the
+  desktop. Restore the first JPEG's name.
 - Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
   make the file invalid JSON and select **Save**. Restore the valid file, open it for reading with
   `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each

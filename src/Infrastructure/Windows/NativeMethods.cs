@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -33,12 +34,23 @@ public static partial class NativeMethods
 
     public static void SetWallpaper(string wallpaper, WallpaperStyle wallpaperStyle = WallpaperStyle.Fill, bool tileWallpaper = false)
     {
+        if (!File.Exists(wallpaper))
+        {
+            throw new FileNotFoundException("The selected wallpaper file is unavailable.", wallpaper);
+        }
+
         using var registryKey = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true)
-            ?? throw new InvalidOperationException("The Windows desktop registry key is unavailable.");
+            ?? throw new IOException("The Windows desktop registry key is unavailable.");
         registryKey.SetValue(@"WallpaperStyle", ((int)wallpaperStyle).ToString());
         registryKey.SetValue(@"TileWallpaper", tileWallpaper ? 1.ToString() : 0.ToString());
 
-        _ = SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaper, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
+        if (!SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaper, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE))
+        {
+            var error = Marshal.GetLastPInvokeError();
+            throw error == 0
+                ? new Win32Exception(error, "Windows did not provide a reason.")
+                : new Win32Exception(error);
+        }
     }
 
     public static void EnableRunOnStartup()
@@ -60,8 +72,9 @@ public static partial class NativeMethods
 
     #region Private Methods
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    private static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
 
     #endregion
 }

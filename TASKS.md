@@ -32,24 +32,19 @@
 
 ## Open
 
-### T-017 Continue catch-up after an unavailable Bing image
-
-- **Task** — Download newer wallpapers when Bing cannot serve an older archive image.
-- **Start with** — `src/Wallpapers/MainViewModel.cs`.
-- **Completion criteria**
-  - [ ] Test a catch-up pass where an older image returns HTTP 404. Verify the failure is logged and today's image and history entry are saved once.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-018 Report failures when Windows cannot set the wallpaper
 
 - **Task** — Check the native call result and tell the user when **Set Wallpaper** fails.
 - **Start with** — `src/Infrastructure/Windows/NativeMethods.cs`.
 - **Completion criteria**
-  - [ ] Test a failed call. Verify the user sees the cause or a recovery step and can select another image.
+  - [x] Test a failed call. Verify the user sees the cause or a recovery step and can select another image.
   - [ ] Verify a later attempt with a valid image succeeds.
-- **Status** — Open
-- **Blocked by** — None
+- **Status** — Blocked
+- **Blocked by** — A test Windows profile for the final desktop check.
+- **Verification** — Debug and Release builds passed without warnings with .NET SDK 11.0.100.
+  All 74 tests passed in each configuration. A private-desktop WPF check verified the error dialog
+  for a missing JPEG and confirmed that the button accepted another JPEG with a simulated Windows
+  apply. The actual desktop change on retry still needs a test profile.
 
 ### T-019 Remove the unused lock screen method
 
@@ -61,6 +56,22 @@
 - **Blocked by** — None
 
 ## Done
+
+### T-017 Continue catch-up after an unavailable Bing image
+
+- **Task** — Download newer wallpapers when Bing cannot serve an older archive image.
+- **Start with** — `src/Wallpapers/MainViewModel.cs`.
+- **Completion criteria**
+  - [x] Test a catch-up pass where an older image returns HTTP 404. Verify the failure is logged and today's image and history entry are saved once.
+- **Status** — Done
+- **Blocked by** — None
+- **Result** — BingWallpaper logs a 404 for an older image and continues to newer images in the
+  same refresh.
+- **Verification** — Debug and Release builds passed without warnings with .NET SDK 10.0.404.
+  All 71 tests passed in each configuration. The new catch-up test reproduced the bug before the
+  fix. An isolated Windows smoke check used simulated Bing responses and temporary SQLite history.
+  It verified one new JPEG and history entry for today, no duplicate on the next timer refresh,
+  and one JSON error with HTTP status 404 after tray exit.
 
 ### T-016 Open Settings when the wallpaper folder is unavailable
 

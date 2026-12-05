@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows.Threading;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -28,6 +29,47 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { newest, recent, older }, viewModel.Images);
         Assert.AreSame(newest, viewModel.SelectedImage);
         Assert.AreEqual(newest.Path, wallpaper);
+    }
+
+    [STATestMethod]
+    [DataRow(false, DisplayName = "Windows rejected the image")]
+    [DataRow(true, DisplayName = "Windows denied registry access")]
+    public async Task SetWallpaperReportsFailureAndAllowsAnotherImage(bool registryAccessDenied)
+    {
+        var today = new DateTime(2026, 1, 10);
+        var failed = CreateImage(today, "failed.jpg");
+        var valid = CreateImage(today.AddDays(-1), "valid.jpg");
+        var downloader = new StubDownloader([failed, valid], _ => throw new AssertFailedException("Unexpected download."));
+        Exception failure = registryAccessDenied
+            ? new UnauthorizedAccessException("Access to the desktop settings was denied.")
+            : new Win32Exception(2);
+        List<string> errors = [];
+        string? appliedWallpaper = null;
+        var viewModel = CreateViewModel(downloader, path =>
+        {
+            if (path == failed.Path)
+            {
+                throw failure;
+            }
+
+            appliedWallpaper = path;
+        }, () => today, errors.Add);
+        using var messages = viewModel.MessageQueue;
+        await viewModel.Initialization;
+
+        viewModel.SetWallpaperCommand.Execute(null);
+
+        Assert.HasCount(1, errors);
+        StringAssert.Contains(errors[0], failure.Message);
+        StringAssert.Contains(errors[0], "Select another image and try again.");
+        Assert.IsNull(appliedWallpaper);
+        Assert.IsFalse(viewModel.CloseWindowFlag);
+
+        viewModel.SelectedImage = valid;
+        viewModel.SetWallpaperCommand.Execute(null);
+
+        Assert.AreEqual(valid.Path, appliedWallpaper);
+        Assert.HasCount(1, errors);
     }
 
     [STATestMethod]
@@ -166,11 +208,12 @@ public class MainViewModelTests
     };
 
     private static MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper,
-        Func<DateTime>? getToday = null)
+        Func<DateTime>? getToday = null, Action<string>? showWallpaperError = null)
     {
         _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
         return new MainViewModel(new ApplicationSettings { InitialLoadingImageCount = 5 }, downloader,
-            NullLogger<MainViewModel>.Instance, action => action(), setWallpaper, getToday);
+            NullLogger<MainViewModel>.Instance, action => action(), setWallpaper, getToday,
+            showWallpaperError ?? (message => Assert.Fail(message)));
     }
 
     private sealed class StubDownloader(List<ImageInfo> history, Func<int, CancellationToken, Task<ImageInfo?>> download,

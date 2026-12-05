@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Xml.Serialization;
 using BingWallpaper.Data;
@@ -61,7 +62,15 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
 
             stage = "requesting the image from Bing";
             using var fileResponse = await httpClient.GetAsync(image.Url, cancellationToken);
-            fileResponse.EnsureSuccessStatusCode();
+            try
+            {
+                fileResponse.EnsureSuccessStatusCode();
+            }
+            catch (HttpRequestException ex) when (index > 0 && ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                LogDownloadFailure(ex, createdOn, stage);
+                return null;
+            }
 
             using var fileContentStream = await fileResponse.Content.ReadAsStreamAsync(cancellationToken);
             stage = "writing the image file";
@@ -140,13 +149,19 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            using var scope = ex is HttpRequestException { StatusCode: { } status }
-                ? logger.BeginScope(new Dictionary<string, object> { ["http.response.status_code"] = (int)status })
-                : null;
-            logger.LogError(new EventId(1001, "WallpaperDownloadFailed"), ex,
-                "Could not download the Bing wallpaper for {WallpaperDate} while {DownloadStage}. {FailureReason}",
-                createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stage, ex.GetBaseException().Message);
+            LogDownloadFailure(ex, createdOn, stage);
             throw;
         }
+    }
+
+    private void LogDownloadFailure(Exception exception, DateTime createdOn, string stage)
+    {
+        using var scope = exception is HttpRequestException { StatusCode: { } status }
+            ? logger.BeginScope(new Dictionary<string, object> { ["http.response.status_code"] = (int)status })
+            : null;
+        logger.LogError(new EventId(1001, "WallpaperDownloadFailed"), exception,
+            "Could not download the Bing wallpaper for {WallpaperDate} while {DownloadStage}. {FailureReason}",
+            createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stage,
+            exception.GetBaseException().Message);
     }
 }
