@@ -25,16 +25,6 @@ and wallpaper changes.
 - Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
-- Gallery layout. Select a photo with a long title and credit. At the default size and the
-  smallest window size, check that the text wraps below the preview and both photo buttons
-  stay visible. Scroll to the end of a long credit and copy its last line. Select another
-  photo and check that its title, credit, and preview appear together.
-- Failed wallpaper change. In a test Windows profile with at least two saved images, exit
-  BingWallpaper from the tray and rename one JPEG in File Explorer. Start BingWallpaper and
-  select the history entry for the renamed JPEG. Select **Set Wallpaper**. Check that the dialog
-  gives the cause or tells you to select another image. Dismiss the dialog, select a different
-  image, and select **Set Wallpaper** again. Check that Windows shows the second image on the
-  desktop. Restore the first JPEG's name.
 - Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
   make the file invalid JSON and select **Save**. Restore the valid file, open it for reading with
   `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each
@@ -44,15 +34,37 @@ and wallpaper changes.
 - Unavailable wallpaper folder. In a test profile with a wallpaper due for download, close the
   app and set `ApplicationSettings.BasePath` in `appsettings.json` to a folder on a disconnected
   drive or to the path of an existing file. Start the app. Check that the main window opens and
-  the warning shows the configured path. Select **Yes** to open **Settings**. Try to save the
+  shows the configured path. Select **Choose folder…** to open **Settings**. Try to save the
   unavailable path and check that Settings shows an error, keeps the edits, and leaves the
   settings file intact. Save a usable **Base Path**. Within five minutes, check that the new JPEG
   appears in that folder and the main window shows one history entry for it. Repeat the startup
-  check with the unavailable path and select **No**. Check that the app stays open and the
-  tray **Settings** command still works.
+  check with the unavailable path. Check that saved photos and the tray **Settings** command
+  remain available.
 - Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
   `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
   and preserves image history. Save a different value and restart to verify the app uses the JSON value.
+
+## Photo library
+
+1. Use a test library with at least 31 photos, including two with the same date, and a first page
+   of 10. Use Tab and the arrow keys to select a photo. Load older wallpapers three times while a
+   refresh adds a new photo. Check that the selection stays in place and every photo appears
+   once, newest date and ID first. Repeat with an old or invalid `InitialLoadingImageCount` setting.
+2. Select a photo with a long title and credit. Snap the window and maximize it at 100%, 150%,
+   and 200% display scaling and with enlarged system text. Check that the title wraps, the preview
+   keeps its aspect ratio, and the buttons fit. Scroll to the end of the credit and copy its last
+   line. Confirm the list keeps its selection, scroll position, and focus as the layout changes.
+3. Use Narrator and the keyboard to move through the gallery. Check the list name, full date and
+   title of each row, selection, and action names. Check that the dates use the Windows regional
+   format. Apply a valid image with **Set as wallpaper**. Check the desktop and the **Wallpaper set**
+   message. Verify that Narrator announces the result.
+4. With a photo selected, rename its JPEG in File Explorer. Check that the gallery shows its path
+   and disables **Set as wallpaper** and **Show in folder**. Restore the file. Check that **Show
+   in folder** selects it in its original folder, including after changing **Base Path**. Check
+   that **Open image on Bing** opens the selected photo and remains available if its JPEG is missing.
+5. Make Bing unavailable, then run a refresh with and without saved photos. Check that the gallery
+   shows the last attempt and **Retry** and that saved photos are usable. Reconnect and retry.
+   Check the result announcement and confirm that routine timer checks stay quiet.
 
 ## System tray
 
@@ -95,7 +107,7 @@ and wallpaper changes.
    in **Dark** mode and confirm that both windows open with dark surfaces and readable text.
 3. In each mode with each accent, use **Tab** to move through the buttons and Settings controls.
    Use the arrow keys to select a wallpaper. Check that the selected image, keyboard focus,
-   checkbox, text fields, **Set Wallpaper**, and **Save** are easy to see.
+   checkbox, text fields, **Set as wallpaper**, and **Save** are easy to see.
 4. With both windows open, go to **Accessibility > Contrast themes** in Windows Settings and
    apply a contrast theme. Check text, keyboard focus, and the wallpaper selection. Select a
    different wallpaper, then change and save a setting. Reopen Settings and confirm the saved

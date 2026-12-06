@@ -37,7 +37,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             if (!_exiting)
             {
-                await gallery.RefreshAsync();
+                await gallery.RefreshAsync(announceResult: true);
             }
         }, _ => !_exiting);
         OpenFolder = new(_ => App.OpenWallpapersFolder());

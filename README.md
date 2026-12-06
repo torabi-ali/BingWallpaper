@@ -37,7 +37,7 @@ The project originally was written by .NET Framework. I tried to migrate to .NET
 * MVVM Architecture
 * .NET 10 LTS
 * SQLite
-* WPF Fluent theme and Material Design in XAML
+* WPF Fluent theme
 * Serilog
 
 ## Install and update
@@ -62,6 +62,13 @@ the old version from Windows.
 If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` and read the
 `RenderedMessage` field. See the [logging guide](docs/development.md#logging).
 
+## Browse saved wallpapers
+
+Select a photo to see its date and credit. Use **Load older wallpapers** for more history.
+Use **Set as wallpaper** to apply it, **Show in folder** to select the saved JPEG in File Explorer,
+or **Open image on Bing** to open the image in your browser. You can still use saved photos when
+Bing is unavailable. Select **Retry** to check again.
+
 ## Use the system tray
 
 When Windows starts BingWallpaper at sign-in, downloads run with the gallery hidden.
@@ -75,7 +82,7 @@ press **Alt+R** to refresh. To use the tray menu with the keyboard, press **Win+
 BingWallpaper icon, and press **Shift+F10**.
 
 If the wallpapers folder is unavailable at startup, the gallery shows the path when it opens and
-offers to open **Settings**. Save a usable **Base Path**. The next download uses that folder.
+offers **Choose folder…**. Save a usable **Base Path** in Settings. The next download uses that folder.
 
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.

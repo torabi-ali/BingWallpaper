@@ -23,10 +23,6 @@
                 <CheckBox VerticalAlignment="Center" Width="250" IsChecked="{Binding ApplicationSettings.RunOnStartup}"></CheckBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="35" Margin="0,50,0,0">
-                <Label VerticalAlignment="Center" Width="175">Initial Loading Image Count: </Label>
-                <TextBox VerticalAlignment="Center" Width="250" Text="{Binding ApplicationSettings.InitialLoadingImageCount}"></TextBox>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="35" Margin="0,100,0,0">
                 <Label VerticalAlignment="Center" Width="175">Base Path: </Label>
                 <TextBox VerticalAlignment="Center" Width="250" Text="{Binding ApplicationSettings.BasePath}"></TextBox>
             </StackPanel>

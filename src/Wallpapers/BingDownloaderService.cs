@@ -11,9 +11,27 @@ namespace BingWallpaper.Wallpapers;
 
 public class BingDownloaderService(ApplicationDbContext applicationDbContext, ApplicationSettings settings, IHttpClientFactory httpClientFactory, ILogger<BingDownloaderService> logger) : IBingDownloaderService
 {
-    public Task<List<ImageInfo>> GetImagesPagedAsync(int pageIndex = 0, int pageSize = 10)
+    private readonly SemaphoreSlim _databaseLock = new(1);
+
+    public async Task<List<ImageInfo>> GetImagesPagedAsync(ImageInfo? before = null, int pageSize = 10)
     {
-        return applicationDbContext.Images.AsNoTracking().OrderByDescending(p => p.CreatedOn).Skip(pageIndex * pageSize).Take(pageSize).ToListAsync();
+        await _databaseLock.WaitAsync();
+        try
+        {
+            var images = applicationDbContext.Images.AsNoTracking();
+            if (before is not null)
+            {
+                images = images.Where(image => image.CreatedOn < before.CreatedOn
+                    || (image.CreatedOn == before.CreatedOn && image.Id < before.Id));
+            }
+
+            return await images.OrderByDescending(image => image.CreatedOn)
+                .ThenByDescending(image => image.Id).Take(pageSize).ToListAsync();
+        }
+        finally
+        {
+            _databaseLock.Release();
+        }
     }
 
     public async Task<ImageInfo?> GetBingImageAsync(int index, CancellationToken cancellationToken = default)
@@ -37,9 +55,18 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
             }
 
             stage = "checking saved wallpaper history";
-            if (await applicationDbContext.Images.AnyAsync(image => image.Url.Equals(metadata.Url), cancellationToken))
+            await _databaseLock.WaitAsync(cancellationToken);
+            try
             {
-                return null;
+                if (await applicationDbContext.Images.AnyAsync(
+                        image => image.Url == metadata.Url, cancellationToken))
+                {
+                    return null;
+                }
+            }
+            finally
+            {
+                _databaseLock.Release();
             }
 
             stage = "validating the Bing wallpaper metadata";
@@ -48,7 +75,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 throw new InvalidDataException("Bing did not provide a wallpaper headline or copyright.");
             }
 
-            var fileName = $"{createdOn:yyyy-MM-dd}.jpg";
+            var fileName = createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jpg";
             stage = "preparing the wallpaper file path";
             var image = new ImageInfo
             {
@@ -115,6 +142,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 }
 
                 stage = "saving wallpaper history";
+                await _databaseLock.WaitAsync();
                 try
                 {
                     applicationDbContext.Images.Add(image);
@@ -133,6 +161,10 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                     }
 
                     throw;
+                }
+                finally
+                {
+                    _databaseLock.Release();
                 }
 
                 if (previousPath is not null)

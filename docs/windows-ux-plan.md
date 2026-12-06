@@ -149,6 +149,6 @@ find an older picture, recover the hidden app, and find uninstall without coachi
 try and any point where they stop. Usage frequency is unknown. The proposed removals address duplication, misleading
 labels, or a task that has a simpler replacement.
 
-The fixture exercised WPF controls and simulated system theme resources. Physical taskbar overflow, Narrator speech,
-per-monitor scaling, a real desktop wallpaper change, sign-in, and installed update and removal still need an
-interactive Windows test profile. The implementation tickets are in the [project backlog](../TASKS.md#open).
+The prototype fixture exercised WPF controls and simulated system theme resources. Gallery results for Narrator,
+display scaling, and the desktop wallpaper are recorded in [T-023](../TASKS.md#t-023-make-the-photo-library-resizable-and-accessible).
+The [project backlog](../TASKS.md#open) tracks the remaining tray, sign-in, update, and removal checks.

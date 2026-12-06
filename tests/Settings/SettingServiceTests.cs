@@ -124,6 +124,22 @@ public class SettingServiceTests
     }
 
     [TestMethod]
+    public void LoadDataUsesDefaultPageSizeWhenTheSavedJsonValueIsInvalid()
+    {
+        using var dbContext = _workspace.CreateDbContext();
+        const string json = """
+            { "ApplicationSettings": { "InitialLoadingImageCount": "invalid", "RunOnStartup": false } }
+            """;
+        File.WriteAllText(SettingsPath, json);
+
+        var settings = new SettingService(dbContext, SettingsPath).LoadData();
+
+        Assert.AreEqual(10, settings.InitialLoadingImageCount);
+        Assert.IsFalse(settings.RunOnStartup);
+        Assert.AreEqual(json, File.ReadAllText(SettingsPath));
+    }
+
+    [TestMethod]
     public void SaveDataPreservesUnknownKeysAndSections()
     {
         using var dbContext = _workspace.CreateDbContext();

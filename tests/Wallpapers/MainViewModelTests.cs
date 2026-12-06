@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using System.Windows.Threading;
+using System.Diagnostics;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
@@ -10,8 +10,14 @@ namespace BingWallpaper.Tests.Wallpapers;
 [TestClass]
 public class MainViewModelTests
 {
+    private readonly TestWorkspace _workspace = new();
+    private int _nextImageId;
+
+    [TestCleanup]
+    public void DeleteTemporaryDirectory() => _workspace.Dispose();
+
     [STATestMethod]
-    public async Task InitializationLoadsHistoryBeforeDownloadingAndSelectsNewest()
+    public async Task InitializationLoadsHistoryBeforeDownloadingAndKeepsTheDisplayedSelection()
     {
         var today = DateTime.Today;
         var recent = CreateImage(today.AddDays(-2), "recent.jpg");
@@ -20,15 +26,13 @@ public class MainViewModelTests
         var downloader = new StubDownloader([older, recent], index => index == 0 ? newest : null);
         string? wallpaper = null;
         var viewModel = CreateViewModel(downloader, path => wallpaper = path);
-        using var messages = viewModel.MessageQueue;
-
         await viewModel.Initialization;
         viewModel.SetWallpaperCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { "history:5", "download:1", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:0" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { newest, recent, older }, viewModel.Images);
-        Assert.AreSame(newest, viewModel.SelectedImage);
-        Assert.AreEqual(newest.Path, wallpaper);
+        Assert.AreSame(recent, viewModel.SelectedImage);
+        Assert.AreEqual(recent.Path, wallpaper);
     }
 
     [STATestMethod]
@@ -43,7 +47,6 @@ public class MainViewModelTests
         Exception failure = registryAccessDenied
             ? new UnauthorizedAccessException("Access to the desktop settings was denied.")
             : new Win32Exception(2);
-        List<string> errors = [];
         string? appliedWallpaper = null;
         var viewModel = CreateViewModel(downloader, path =>
         {
@@ -53,15 +56,13 @@ public class MainViewModelTests
             }
 
             appliedWallpaper = path;
-        }, () => today, errors.Add);
-        using var messages = viewModel.MessageQueue;
+        }, () => today);
         await viewModel.Initialization;
 
         viewModel.SetWallpaperCommand.Execute(null);
 
-        Assert.HasCount(1, errors);
-        StringAssert.Contains(errors[0], failure.Message);
-        StringAssert.Contains(errors[0], "Select another image and try again.");
+        StringAssert.Contains(viewModel.PhotoStatus, failure.Message);
+        StringAssert.Contains(viewModel.PhotoStatus, "Select another image and try again.");
         Assert.IsNull(appliedWallpaper);
         Assert.IsFalse(viewModel.CloseWindowFlag);
 
@@ -69,7 +70,7 @@ public class MainViewModelTests
         viewModel.SetWallpaperCommand.Execute(null);
 
         Assert.AreEqual(valid.Path, appliedWallpaper);
-        Assert.HasCount(1, errors);
+        Assert.AreEqual("Wallpaper set.", viewModel.PhotoStatus);
     }
 
     [STATestMethod]
@@ -79,14 +80,15 @@ public class MainViewModelTests
     {
         var downloader = new StubDownloader([], _ => null, readFails);
         var viewModel = CreateViewModel(downloader, _ => Assert.Fail("A wallpaper was set without a selection."));
-        using var messages = viewModel.MessageQueue;
-
         await viewModel.Initialization;
+        Assert.IsFalse(viewModel.SetWallpaperCommand.CanExecute(null));
+        Assert.IsFalse(viewModel.ShowInFolderCommand.CanExecute(null));
+        Assert.IsFalse(viewModel.OpenOnBingCommand.CanExecute(null));
         viewModel.SetWallpaperCommand.Execute(null);
 
         CollectionAssert.AreEqual(new[]
         {
-            "history:5", "download:6", "download:5", "download:4", "download:3",
+            "history:6", "download:6", "download:5", "download:4", "download:3",
             "download:2", "download:1", "download:0"
         }, downloader.Calls);
         Assert.IsEmpty(viewModel.Images);
@@ -99,11 +101,9 @@ public class MainViewModelTests
         var latest = CreateImage(DateTime.Today, "latest.jpg");
         var downloader = new StubDownloader([latest], _ => throw new AssertFailedException("Unexpected download."));
         var viewModel = CreateViewModel(downloader, _ => { });
-        using var messages = viewModel.MessageQueue;
-
         await viewModel.Initialization;
 
-        CollectionAssert.AreEqual(new[] { "history:5" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6" }, downloader.Calls);
         Assert.AreSame(latest, viewModel.SelectedImage);
     }
 
@@ -113,11 +113,9 @@ public class MainViewModelTests
         var downloaded = CreateImage(DateTime.Today.AddDays(-6), "downloaded.jpg");
         var downloader = new StubDownloader([], index => index == 6 ? downloaded : throw new IOException("Offline."));
         var viewModel = CreateViewModel(downloader, _ => { });
-        using var messages = viewModel.MessageQueue;
-
         await viewModel.Initialization;
 
-        CollectionAssert.AreEqual(new[] { "history:5", "download:6", "download:5" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:6", "download:5" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { downloaded }, viewModel.Images);
         Assert.AreSame(downloaded, viewModel.SelectedImage);
     }
@@ -142,18 +140,23 @@ public class MainViewModelTests
             return download.Task.WaitAsync(cancellationToken);
         });
         var viewModel = CreateViewModel(downloader, _ => { }, () => today);
-        using var messages = viewModel.MessageQueue;
+        List<GalleryFeedback> announcements = [];
+        viewModel.AnnounceFeedback += announcements.Add;
 
         await viewModel.Initialization;
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
-        StringAssert.Contains(viewModel.RefreshStatus, "Try Refresh wallpapers");
+        StringAssert.Contains(viewModel.RefreshStatus, "Could not reach Bing");
+        StringAssert.Contains(viewModel.RefreshStatus, "Last attempt at ");
+        Assert.IsTrue(viewModel.RetryRefreshCommand.CanExecute(null));
+        Assert.IsEmpty(announcements);
 
         var retry = viewModel.RefreshAsync();
         try
         {
             await retryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.AreSame(retry, viewModel.RefreshAsync());
+            Assert.AreSame(retry, viewModel.RefreshAsync(announceResult: true));
             Assert.AreEqual("Checking wallpapers…", viewModel.RefreshStatus);
+            Assert.IsFalse(viewModel.RetryRefreshCommand.CanExecute(null));
         }
         finally
         {
@@ -163,9 +166,10 @@ public class MainViewModelTests
 
         await viewModel.RefreshAsync();
         StringAssert.StartsWith(viewModel.RefreshStatus, "Last checked at ");
-        CollectionAssert.AreEqual(new[] { "history:5", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:0", "download:0" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
         Assert.AreSame(previous, viewModel.SelectedImage);
+        CollectionAssert.AreEqual(new[] { GalleryFeedback.Refresh }, announcements);
     }
 
     [STATestMethod]
@@ -188,35 +192,88 @@ public class MainViewModelTests
             return current;
         });
         var viewModel = CreateViewModel(downloader, _ => { }, () => today);
-        using var messages = viewModel.MessageQueue;
-
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreSame(viewModel.Initialization, viewModel.RefreshAsync());
         await viewModel.StopRefreshAsync().WaitAsync(TimeSpan.FromSeconds(5));
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
 
         await viewModel.RefreshAsync();
-        CollectionAssert.AreEqual(new[] { "history:5", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:0", "download:0" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
     }
 
-    private static ImageInfo CreateImage(DateTime createdOn, string name) => new()
+    [STATestMethod]
+    public async Task PhotoActionsUseTheSavedPathAndUrlAndHandleAFileRemovedAfterSelection()
     {
-        Name = name,
-        Path = name,
-        Url = $"/th?id={name}",
-        Headline = "Test wallpaper",
-        Copyright = "Test copyright",
-        CreatedOn = createdOn
-    };
+        var image = CreateImage(DateTime.Today, "Previous folder image.jpg");
+        var downloader = new StubDownloader([image], _ => throw new AssertFailedException("Unexpected download."));
+        List<ProcessStartInfo> launches = [];
+        List<GalleryFeedback> announcements = [];
+        var viewModel = CreateViewModel(downloader, _ => Assert.Fail("Missing file was applied."), open: launches.Add);
+        await viewModel.Initialization;
+        viewModel.AnnounceFeedback += announcements.Add;
 
-    private static MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper,
-        Func<DateTime>? getToday = null, Action<string>? showWallpaperError = null)
+        Assert.IsTrue(viewModel.ShowInFolderCommand.CanExecute(null));
+        viewModel.ShowInFolderCommand.Execute(null);
+        Assert.AreEqual("explorer.exe", Path.GetFileName(launches[0].FileName));
+        Assert.AreEqual($"/select,\"{image.Path}\"", launches[0].Arguments);
+
+        File.Delete(image.Path);
+        viewModel.SetWallpaperCommand.Execute(null);
+        Assert.IsFalse(viewModel.SetWallpaperCommand.CanExecute(null));
+        Assert.IsFalse(viewModel.ShowInFolderCommand.CanExecute(null));
+        Assert.IsNull(viewModel.PreviewPath);
+        StringAssert.Contains(viewModel.PhotoStatus, image.Path);
+        CollectionAssert.AreEqual(new[] { GalleryFeedback.Photo }, announcements);
+
+        Assert.IsTrue(viewModel.OpenOnBingCommand.CanExecute(null));
+        viewModel.OpenOnBingCommand.Execute(null);
+        Assert.AreEqual(new Uri(new Uri("https://bing.com"), image.Url).AbsoluteUri, launches[1].FileName);
+        Assert.IsTrue(launches.All(launch => launch.UseShellExecute));
+    }
+
+    [STATestMethod]
+    [DataRow("")]
+    [DataRow("//example.com/th?id=image")]
+    [DataRow("file:///C:/wallpaper.jpg")]
+    public async Task OpenOnBingIsDisabledForAnUnusableUrl(string url)
     {
-        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
-        return new MainViewModel(new ApplicationSettings { InitialLoadingImageCount = 5 }, downloader,
-            NullLogger<MainViewModel>.Instance, action => action(), setWallpaper, getToday,
-            showWallpaperError ?? (message => Assert.Fail(message)));
+        var image = CreateImage(DateTime.Today, "wallpaper.jpg");
+        image.Url = url;
+        var viewModel = CreateViewModel(new StubDownloader([image], _ => null), _ => { },
+            open: _ => Assert.Fail("Unusable URL was opened."));
+        await viewModel.Initialization;
+
+        Assert.IsFalse(viewModel.OpenOnBingCommand.CanExecute(null));
+        viewModel.OpenOnBingCommand.Execute(null);
+    }
+
+    private ImageInfo CreateImage(DateTime createdOn, string name)
+    {
+        var path = _workspace.GetPath(name);
+        File.WriteAllText(path, "Test file");
+        return new ImageInfo
+        {
+            Id = ++_nextImageId,
+            Name = name,
+            Path = path,
+            Url = $"/th?id={name}",
+            Headline = "Test wallpaper",
+            Copyright = "Test copyright",
+            CreatedOn = createdOn
+        };
+    }
+
+    private MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper,
+        Func<DateTime>? getToday = null, Action<ProcessStartInfo>? open = null)
+    {
+        var settings = new ApplicationSettings
+        {
+            BasePath = _workspace.GetPath("New download folder"),
+            InitialLoadingImageCount = 5
+        };
+        return new MainViewModel(settings, downloader, NullLogger<MainViewModel>.Instance,
+            action => action(), setWallpaper, getToday, open);
     }
 
     private sealed class StubDownloader(List<ImageInfo> history, Func<int, CancellationToken, Task<ImageInfo?>> download,
@@ -230,7 +287,7 @@ public class MainViewModelTests
         {
         }
 
-        public Task<List<ImageInfo>> GetImagesPagedAsync(int pageIndex = 0, int pageSize = 10)
+        public Task<List<ImageInfo>> GetImagesPagedAsync(ImageInfo? before = null, int pageSize = 10)
         {
             Calls.Add($"history:{pageSize}");
             return readFails ? Task.FromException<List<ImageInfo>>(new IOException("Database unavailable."))

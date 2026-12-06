@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BingWallpaper.Data;
@@ -30,8 +31,14 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
             ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
         configuration.AddJsonStream(defaults).AddJsonFile(userSettingsPath, optional: true);
 
-        var settings = configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
-            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
+        var section = configuration.GetRequiredSection(SettingsSection);
+        var settings = new ApplicationSettings
+        {
+            BasePath = section[nameof(ApplicationSettings.BasePath)] ?? string.Empty,
+            RunOnStartup = section.GetValue<bool>(nameof(ApplicationSettings.RunOnStartup)),
+            InitialLoadingImageCount = int.TryParse(section[nameof(ApplicationSettings.InitialLoadingImageCount)],
+                CultureInfo.InvariantCulture, out var count) ? count : ApplicationSettings.DefaultInitialLoadingImageCount
+        };
         ValidateBasePath(settings);
         settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
         return settings;

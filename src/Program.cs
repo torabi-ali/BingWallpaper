@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security;
 using System.Windows;
 using BingWallpaper.Data;
@@ -47,7 +46,6 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += logUnhandledException;
         try
         {
-            SetDefaultCulture();
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
             var settings = services.GetRequiredService<ApplicationSettings>();
             try
@@ -123,15 +121,6 @@ internal static class Program
             .WriteTo.File(new JsonFormatter(renderMessage: true), logPath, rollingInterval: RollingInterval.Day,
                 shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
             .CreateLogger();
-    }
-
-    private static void SetDefaultCulture()
-    {
-        var culture = new CultureInfo("en-GB");
-        CultureInfo.CurrentCulture = culture;
-        CultureInfo.CurrentUICulture = culture;
-        CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
 
     private static void LogUnexpectedError(ILogger<App> logger, Exception exception)

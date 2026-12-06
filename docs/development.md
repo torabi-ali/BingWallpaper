@@ -71,6 +71,10 @@ choice after Save writes the file, the window stays open so you can retry.
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.
 
+The gallery uses the saved `InitialLoadingImageCount` for the first page. It uses 10 when the
+value is missing, invalid, or less than 1, and caps larger values at 100. **Load older wallpapers**
+loads up to 10 more at a time. The Settings window no longer has a page size field.
+
 ## Logging
 
 `Program` registers Serilog as the file provider for `ILogger<T>`. Serilog writes one JSON record per

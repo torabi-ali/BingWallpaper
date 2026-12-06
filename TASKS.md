@@ -34,20 +34,6 @@
 
 ## Open
 
-### T-023 Make the photo library resizable and accessible
-
-- **Task** — Implement the [photo library design](docs/windows-ux-plan.md#plan-2--make-the-photo-library-the-main-window).
-- **Start with** — `MainWindow.xaml`, `MainViewModel`, `BingDownloaderService.GetImagesPagedAsync`, and gallery tests.
-- **Completion criteria**
-  - [ ] A user can identify, preview, and apply a photo with a keyboard and Narrator in a snapped or maximized window.
-    Rows expose title and date. The preview and credit fit at the display scales in the plan.
-  - [ ] Load older wallpapers across three page boundaries while refresh runs. Verify order, selection, and absence
-    of skipped or repeated photos. Check a database with an old or invalid first-page setting.
-  - [ ] Show loading, offline, retry, missing-file, and apply results. Disable inapplicable commands. Verify that
-    Show in folder opens the selected file's location and Open image on Bing opens the selected image.
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-024 Simplify Settings and connect Windows slideshow setup
 
 - **Task** — Implement the folder picker, slideshow handoff, accessible form, and maintenance information in
@@ -257,6 +243,23 @@
   480 × 320, 640 × 400, 900 × 575, and 1280 × 720. It also checked the source-build tray
   commands and exercised hide, reopen, refresh, and exit. Physical taskbar interaction and
   per-monitor display scaling were outside this check.
+
+### T-023 Make the photo library resizable and accessible
+
+- **Result** — The gallery adapts to narrow windows, keeps the selected photo during refresh, and
+  loads older wallpapers in date and ID order. Rows expose the title and Windows regional date
+  to Narrator. The gallery shows refresh, offline, missing-file, and wallpaper results beside
+  the relevant actions.
+- **Verification** — Debug and Release builds passed with zero warnings and all 95 tests passed in
+  each configuration. Tests covered three SQLite page boundaries during refresh, equal dates,
+  legacy and invalid page sizes, and offline retry. The filename test passed with UK and Thai
+  regional formats. On a signed-in Windows desktop, Snap and maximize passed at 100%, 150%, and
+  200% display scaling with text size at 135%. The preview, last credit line, focus, selection,
+  and actions remained available. Narrator's Speech Recap confirmed the list name, row title and
+  date, selection, and the wallpaper result. Windows applied the selected JPEG. File Explorer
+  selected it in its original folder after the destination changed, and the browser opened the
+  matching Bing image. The test restored the original scaling, text size, slideshow, and Narrator
+  state. The [photo library smoke checks](docs/smoke-checks.md#photo-library) cover these actions.
 
 ### T-021 Audit the Windows UI and plan its redesign
 

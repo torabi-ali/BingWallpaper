@@ -1,5 +1,5 @@
+using System.Globalization;
 using System.Net;
-using System.Windows.Threading;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -24,7 +24,9 @@ public class BingDownloaderServiceTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
-    public async Task DownloadSavesFileAndMetadataAndSkipsExistingUrl()
+    [DataRow("en-GB")]
+    [DataRow("th-TH")]
+    public async Task DownloadSavesFileAndMetadataAndSkipsExistingUrl(string cultureName)
     {
         using var db = CreateDatabase();
         var requests = new List<string>();
@@ -36,8 +38,20 @@ public class BingDownloaderServiceTests
         });
         var service = CreateService(db, handler);
 
-        var image = await service.GetBingImageAsync(2);
-        var duplicate = await service.GetBingImageAsync(2);
+        var originalCulture = CultureInfo.CurrentCulture;
+        ImageInfo? image;
+        ImageInfo? duplicate;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            image = await service.GetBingImageAsync(2);
+            duplicate = await service.GetBingImageAsync(2);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+
 
         const string archiveUrl = "/HPImageArchive.aspx?format=xml&idx=2&n=1&mkt=en-US";
         CollectionAssert.AreEqual(new[] { archiveUrl, ImageUrl, archiveUrl }, requests);
@@ -45,7 +59,7 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(ImageUrl, image.Url);
         Assert.AreEqual("A wallpaper", image.Headline);
         Assert.AreEqual("Test copyright", image.Copyright);
-        Assert.AreEqual($"{image.CreatedOn:yyyy-MM-dd}.jpg", image.Name);
+        Assert.AreEqual(image.CreatedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jpg", image.Name);
         Assert.AreEqual(Path.Combine(WallpaperDirectory, image.Name), image.Path);
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(image.Path));
         Assert.AreEqual(image.Id, (await db.Images.AsNoTracking().SingleAsync()).Id);
@@ -74,10 +88,8 @@ public class BingDownloaderServiceTests
         var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
         var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
         var localDate = previous.CreatedOn;
-        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
             action => action(), _ => { }, () => localDate);
-        using var messages = viewModel.MessageQueue;
 
         await viewModel.Initialization;
         Assert.IsEmpty(requests);
@@ -132,10 +144,8 @@ public class BingDownloaderServiceTests
         });
         var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
         var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
-        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
             action => action(), _ => { }, () => today);
-        using var messages = viewModel.MessageQueue;
 
         await viewModel.Initialization;
         CollectionAssert.AreEqual(new[] { olderArchive, unavailableImage, todaysArchive, ImageUrl }, requests);
@@ -157,7 +167,7 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
         CollectionAssert.AreEqual(new[] { saved.Id, previous.Id },
             viewModel.Images.Select(image => image.Id).ToArray());
-        Assert.AreEqual(saved.Id, viewModel.SelectedImage?.Id);
+        Assert.AreEqual(previous.Id, viewModel.SelectedImage?.Id);
     }
 
     [STATestMethod]
@@ -176,14 +186,13 @@ public class BingDownloaderServiceTests
         settingService.SaveData(settings);
         using var handler = new StubHttpMessageHandler(RespondToDownload);
         var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
-        _ = Dispatcher.CurrentDispatcher; // The snackbar queue requires a dispatcher on the creating thread.
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
             action => action(), _ => { });
-        using var messages = viewModel.MessageQueue;
-
         await viewModel.Initialization;
         CollectionAssert.AreEqual(new[] { previous.Id }, viewModel.Images.Select(image => image.Id).ToArray());
-        StringAssert.Contains(_logger.Errors.Single().Message, "writing the image file");
+        Assert.AreEqual(unavailablePath, viewModel.UnavailableFolder);
+        Assert.IsTrue(viewModel.ChooseFolderCommand.CanExecute(null));
+        StringAssert.Contains(viewModel.GalleryRefreshStatus, unavailablePath);
 
         var replacementPath = _workspace.GetPath("Replacement");
         var settingsViewModel = new SettingViewModel(settingService, settings, NullLogger<SettingViewModel>.Instance,
@@ -193,6 +202,8 @@ public class BingDownloaderServiceTests
         await viewModel.RefreshAsync();
         await viewModel.RefreshAsync();
 
+        Assert.IsNull(viewModel.UnavailableFolder);
+        Assert.IsFalse(viewModel.ChooseFolderCommand.CanExecute(null));
         Assert.AreEqual(replacementPath, settingService.LoadData().BasePath);
         var saved = await db.Images.AsNoTracking().SingleAsync(image => image.Url == ImageUrl);
         Assert.AreEqual(Path.Combine(replacementPath, saved.Name), saved.Path);
@@ -203,20 +214,96 @@ public class BingDownloaderServiceTests
     }
 
     [TestMethod]
-    public async Task GetImagesPagedReturnsNewestFirstAndSkipsEarlierPages()
+    public async Task GetImagesPagedUsesDateAndIdAndContinuesAfterTheLastRow()
     {
         using var db = CreateDatabase();
-        db.Images.AddRange(SavedImage(3), SavedImage(1), SavedImage(2));
+        var tied = SavedImage(4);
+        tied.CreatedOn = SavedImage(1).CreatedOn;
+        db.Images.AddRange(SavedImage(3), SavedImage(1), SavedImage(2), tied);
         await db.SaveChangesAsync();
         using var handler = new StubHttpMessageHandler(_ =>
             throw new AssertFailedException("Unexpected HTTP request."));
         var service = CreateService(db, handler);
 
-        var first = await service.GetImagesPagedAsync(pageSize: 2);
-        var second = await service.GetImagesPagedAsync(pageIndex: 1, pageSize: 2);
+        var first = await service.GetImagesPagedAsync(pageSize: 1);
+        var second = await service.GetImagesPagedAsync(before: first.Single(), pageSize: 2);
+        var third = await service.GetImagesPagedAsync(before: second[^1], pageSize: 2);
 
-        CollectionAssert.AreEqual(new[] { "1.jpg", "2.jpg" }, first.Select(image => image.Name).ToArray());
-        Assert.AreEqual("3.jpg", second.Single().Name);
+        Assert.AreEqual(tied.Id, first.Single().Id);
+        CollectionAssert.AreEqual(new[] { "1.jpg", "2.jpg" }, second.Select(image => image.Name).ToArray());
+        Assert.AreEqual("3.jpg", third.Single().Name);
+    }
+
+    [STATestMethod]
+    [DataRow(6, 6)]
+    [DataRow(-25, 10)]
+    [DataRow(int.MaxValue, 100)]
+    public async Task OlderPagesKeepTheirOrderAndSelectionWhileRefreshAddsAnImage(int savedCount, int firstPageSize)
+    {
+        using var db = CreateDatabase();
+        var today = DateTime.Today;
+        var localDate = today.AddDays(-1);
+        var history = Enumerable.Range(1, firstPageSize + 21).Select(day =>
+        {
+            var image = SavedImage(day);
+            image.CreatedOn = localDate.AddDays(-(day - 1) / 3);
+            return image;
+        }).ToArray();
+        db.Images.AddRange(history);
+        db.Settings.Add(new Setting
+        {
+            Key = nameof(ApplicationSettings.InitialLoadingImageCount),
+            Value = savedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        });
+        await db.SaveChangesAsync();
+        var settings = new SettingService(db, _workspace.GetPath("appsettings.json")).LoadData();
+        settings.BasePath = WallpaperDirectory;
+        var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fileResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri!.PathAndQuery != ImageUrl)
+            {
+                return ArchiveResponse();
+            }
+
+            requestStarted.TrySetResult();
+            await fileResponse.Task.WaitAsync(cancellationToken);
+            return ImageResponse();
+        });
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+        var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
+            action => action(), _ => { }, () => localDate);
+        await viewModel.Initialization;
+        Assert.HasCount(firstPageSize, viewModel.Images);
+        viewModel.SelectedImage = viewModel.Images[^1];
+        var selection = viewModel.SelectedImage;
+        var collection = viewModel.Images;
+
+        localDate = today;
+        var refresh = viewModel.RefreshAsync();
+        try
+        {
+            await requestStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await viewModel.LoadOlderWallpapersAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.HasCount(firstPageSize + 10, collection);
+            Assert.IsFalse(refresh.IsCompleted);
+        }
+        finally
+        {
+            fileResponse.TrySetResult();
+            await refresh;
+        }
+
+        await viewModel.LoadOlderWallpapersAsync();
+        Assert.HasCount(firstPageSize + 21, collection);
+        await viewModel.LoadOlderWallpapersAsync();
+        Assert.HasCount(firstPageSize + 22, collection);
+        Assert.IsFalse(viewModel.LoadOlderWallpapersCommand.CanExecute(null));
+        Assert.AreSame(selection, viewModel.SelectedImage);
+        Assert.AreEqual(ImageUrl, collection[0].Url);
+        CollectionAssert.AreEqual(history.OrderByDescending(image => image.CreatedOn).ThenByDescending(image => image.Id)
+            .Select(image => image.Id).ToArray(), collection.Skip(1).Select(image => image.Id).ToArray());
     }
 
     [TestMethod]
