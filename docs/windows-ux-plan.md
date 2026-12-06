@@ -30,7 +30,8 @@ selection, preview, theme resource changes, Settings save and reload, close-to-t
 
 Implementation evidence is in the [gallery](../src/Wallpapers/MainWindow.xaml),
 [gallery commands](../src/Wallpapers/MainViewModel.cs), [history query](../src/Wallpapers/BingDownloaderService.cs),
-[Settings form](../src/Settings/SettingWindow.xaml), [Settings save](../src/Settings/SettingViewModel.cs),
+[Wallpaper setup form](../src/Settings/WallpaperSetupWindow.xaml),
+[Wallpaper setup commands](../src/Settings/WallpaperSetupViewModel.cs),
 [startup and shutdown](../src/App.xaml.cs), [tray menu](../src/Infrastructure/Windows/TrayIcon.cs),
 [installation](../src/Infrastructure/Windows/WindowsInstallation.cs), [startup configuration](../src/Program.cs),
 and [release check](../src/Infrastructure/Windows/ReleaseUpdates.cs).
@@ -91,7 +92,6 @@ Load older wallpapers         └───────────────�
                               Forest lake
                               4 December · Photographer / credit
                               [Set as wallpaper]   Show in folder   …
-Last checked at 09:10
 ```
 
 - Let the preview grow with the window and preserve the image aspect ratio. Wrap the credit and keep it selectable.
@@ -107,25 +107,26 @@ Last checked at 09:10
 - Remove the **Information** icon. Keep its useful operation as **Open image on Bing**. This works for old rows with
   an image URL. **Show in folder** selects the actual JPEG, including older images in a previous folder. Disable photo
   actions that cannot succeed. If a file disappears after selection, show the path and let the user pick another image.
-- Give each state a place below the preview. With no history, show **Getting your first wallpapers…**.
+- Show refresh progress and recovery below the preview. Keep the last check time in the tray tooltip.
+  With no history, show **Getting your first wallpapers…**.
   If offline, keep saved photos available, show the last attempt and **Retry**. If the folder is unavailable, show its
-  path and **Choose folder…**. On successful apply, show **Wallpaper set** beside the action. Announce user-requested
-  results to assistive technology. Routine timer passes should stay quiet.
+  path and **Choose folder…**. Show brief toasts for a successful manual check and **Wallpaper set**.
+  Announce user-requested results to assistive technology. Routine timer passes should stay quiet.
 
 ## Plan 3 · Simplify settings, slideshow setup, and maintenance
 
 | Section | Proposed interaction |
 | --- | --- |
-| Wallpaper folder | Replace **Base Path** with **Wallpaper folder**. Show the full, selectable path, **Browse…**, and **Open folder**. Use the Windows folder picker. Accept a pasted absolute path or a supported environment-variable path. Explain “New wallpapers will be saved here.” Old rows retain their existing paths. |
-| Windows slideshow | Add **Set up a Windows slideshow** next to the folder. Show the folder with **Copy path**. Open Windows Background settings and tell the user to select **Slideshow** and choose that folder. If Windows cannot open the page, show the manual navigation path. |
+| Wallpaper folder | Show a selectable **Wallpaper folder** path with **Browse…** and **Copy path**. Use the Windows folder picker. Accept a pasted absolute path or a supported environment-variable path. Explain where the app saves new wallpapers and where older files stay. Keep **Open wallpapers folder** in the tray. |
+| Windows slideshow | Make **Open Windows Background settings** the main action. Save edits before the handoff. Tell the user to select **Slideshow** and choose the displayed folder. If Windows cannot open the page, show the manual navigation path. |
 | Startup | Use one self-labeled checkbox, **Start BingWallpaper when I sign in**. Explain that downloads continue in the tray. Recommend opt-in for fresh installs and preserve existing users' saved choices, including the previous default for upgrades. |
 | Save and cancel | Replace **Close** with **Cancel**. Put Save and Cancel together. Enter saves valid edits and Escape cancels. Put invalid-path feedback next to the field and focus it. Preserve the draft on failure. If Windows rejects the startup change after JSON is written, say exactly which change needs a retry. |
-| App information | Show **BingWallpaper** and its version in Settings. Keep update and uninstall commands in the installed app’s tray menu. Distinguish “Up to date” from an unavailable feed or a newer release without an installable asset. Confirm download and restart, show progress, and offer retry on failure. |
+| App information | Keep update and uninstall commands in the installed app’s tray menu. Provide a place to find the app version. Distinguish “Up to date” from an unavailable feed or a newer release without an installable asset. Confirm download and restart, show progress, and offer retry on failure. |
 
-Use a content-sized, resizable Settings window. Link each visible label to its input, expose checkbox state, and
-return focus to the invoking control when Settings closes. Keep the existing single Settings window and its draft
-when opened again from the tray. Use system text, brushes, and accent resources. Match the user's Windows date
-format in the UI and keep existing date-based filenames compatible. Verify tray appearance separately from WPF.
+Use a content-sized, resizable **Wallpaper setup** dialog. Link each visible label to its input and expose
+checkbox state. Opening it again from the tray restores its draft. The gallery's **Choose folder…** action
+focuses the folder field. Use system text, brushes, and accent resources. Match the user's Windows date format
+in the UI and keep existing date-based filenames compatible. Verify tray appearance separately from WPF.
 [WPF accessibility practices](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/accessibility-best-practices)
 and [Windows Background settings URI](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings#personalization).
 
@@ -149,6 +150,6 @@ find an older picture, recover the hidden app, and find uninstall without coachi
 try and any point where they stop. Usage frequency is unknown. The proposed removals address duplication, misleading
 labels, or a task that has a simpler replacement.
 
-The fixture exercised WPF controls and simulated system theme resources. Physical taskbar overflow, Narrator speech,
-per-monitor scaling, a real desktop wallpaper change, sign-in, and installed update and removal still need an
-interactive Windows test profile. The implementation tickets are in the [project backlog](../TASKS.md#open).
+The prototype fixture exercised WPF controls and simulated system theme resources. Gallery results for Narrator,
+display scaling, and the desktop wallpaper are recorded in [T-023](../TASKS.md#t-023-make-the-photo-library-resizable-and-accessible).
+The [project backlog](../TASKS.md#open) tracks the remaining tray, sign-in, update, and removal checks.

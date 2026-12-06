@@ -34,34 +34,107 @@
 
 ## Open
 
-### T-023 Make the photo library resizable and accessible
+### T-036 Add a preferred wallpaper resolution
 
-- **Task** — Implement the [photo library design](docs/windows-ux-plan.md#plan-2--make-the-photo-library-the-main-window).
-- **Start with** — `MainWindow.xaml`, `MainViewModel`, `BingDownloaderService.GetImagesPagedAsync`, and gallery tests.
+- **Task** — Add **Prefer UHD** to Wallpaper setup.
 - **Completion criteria**
-  - [ ] A user can identify, preview, and apply a photo with a keyboard and Narrator in a snapped or maximized window.
-    Rows expose title and date. The preview and credit fit at the display scales in the plan.
-  - [ ] Load older wallpapers across three page boundaries while refresh runs. Verify order, selection, and absence
-    of skipped or repeated photos. Check a database with an old or invalid first-page setting.
-  - [ ] Show loading, offline, retry, missing-file, and apply results. Disable inapplicable commands. Verify that
-    Show in folder opens the selected file's location and Open image on Bing opens the selected image.
+  - [ ] Request `urlbase` with `_UHD.jpg`. Verify that the result decodes as a JPEG and use the
+    feed's standard `url` if the variant request or decode fails.
+  - [ ] Check the crop on a vertical display before adding a portrait option.
+  - [ ] Keep one history entry per wallpaper and preserve existing downloads.
+- **Verification** — On 6 December 2026, three photos returned 3840 × 2160 JPEGs for `_UHD.jpg`
+  and 1080 × 1920 JPEGs for `_1080x1920.jpg`. One photo also returned 720 × 1280 for
+  `_720x1280.jpg`.
+  [UHD sample][bing-uhd-sample] · [Portrait sample][bing-portrait-sample]
 - **Status** — Open
 - **Blocked by** — None
 
-### T-024 Simplify Settings and connect Windows slideshow setup
+### T-035 Add a wallpaper region setting
 
-- **Task** — Implement the folder picker, slideshow handoff, accessible form, and maintenance information in
-  [Plan 3](docs/windows-ux-plan.md#plan-3--simplify-settings-slideshow-setup-and-maintenance).
-- **Start with** — `SettingWindow.xaml`, `SettingViewModel`, `SettingService`, and `ReleaseUpdates`.
+- **Task** — Add **Wallpaper region** with **Use Windows region** and manual Bing edition selection.
+- **Start with** — [Windows country or region preferences][windows-region-preferences] and the
+  [Bing archive request](src/Wallpapers/BingDownloaderService.cs).
 - **Completion criteria**
-  - [ ] All inputs expose useful names. Browse, paste, Save, and Cancel work with the keyboard. Validation keeps
-    the draft, identifies the failed field or operation, and distinguishes partial success. On startup, a user
-    with a malformed settings file can find the file, repair it, and retry.
-  - [ ] A user can copy the folder and configure a Windows slideshow. Changing the folder preserves access to
-    old files. Remove the count field once gallery paging is available and test legacy settings.
-  - [ ] Settings shows the version and installed maintenance actions. Update feedback distinguishes a current
-    version, an unavailable asset, a failed check, a failed download, and a pending restart.
+  - [ ] Keep `en-US` as the default. In **Use Windows region** mode, use the Windows country or
+    region to choose an edition. Use the preferred language when Bing offers multiple editions for
+    that country. A manual selection takes priority.
+  - [ ] Start with verified editions and allow users to check another market on demand. Check the
+    edition Bing returned. Reuse recent checks to avoid extra requests on routine refreshes.
+  - [ ] Show **Global** when Bing returns the `ROW` edition and keep the user's region preference.
+    Treat a request failure as a refresh error and keep the saved wallpapers available.
+  - [ ] Apply a manual change or a Windows region change in automatic mode on the next refresh,
+    even if another edition already has a wallpaper for that day. Preserve history and separate
+    files for photos from different editions.
+- **Verification** — On 6 December 2026, `en-US`, `en-GB`, `de-DE`, `fr-FR`, `ja-JP`, `zh-CN`, and
+  `en-IN` returned image identifiers for their requested editions. Editions can share photos and
+  use different captions or dates. `hu-HU` and the invalid code `zz-ZZ` returned the global `ROW`
+  edition. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
 - **Status** — Open
+- **Blocked by** — None
+
+### T-033 Link to Bing results about the selected photo
+
+- **Task** — Add **Learn about this photo** to open Bing search results about the photo's subject.
+- **Start with** — [BingImageDto.cs](src/Wallpapers/BingImageDto.cs),
+  [BingDownloaderService.cs](src/Wallpapers/BingDownloaderService.cs), and
+  [MainViewModel.cs](src/Wallpapers/MainViewModel.cs).
+- **Completion criteria**
+  - [ ] Save the optional `copyrightlink` with each new wallpaper and open it only if it is an
+    HTTPS link to Bing.
+  - [ ] Hide the details action when the link is missing or invalid. Keep **Open image on Bing**
+    available for eligible saved photos, including photos saved before the update.
+  - [ ] Verify the gallery actions with a valid link, an invalid link, and an older history row.
+- **Verification** — On 6 December 2026, U.S. and Japanese `copyrightlink` values opened Bing
+  searches for Fisherman's Bastion. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
+- **Status** — Open
+- **Blocked by** — None
+
+### T-032 Review the name and distribution terms for a public release
+
+- **Task** — Choose a public app name and review Microsoft's terms for the bundled Windows
+  runtime and the use of Bing photos.
+- **Start with** — [Microsoft's Bing Wallpaper app][official-bing-wallpaper],
+  [Windows .NET license information][windows-runtime-license], and the
+  [Microsoft Services Agreement][bing-services-agreement].
+- **Completion criteria**
+  - [ ] Choose a public name and icon that distinguish this app from Microsoft's app. The current
+    icon uses the Bing logo. Plan how the new name appears in File Explorer, GitHub Releases,
+    and Windows Installed apps.
+  - [ ] Confirm the distribution terms for the Windows runtime and the use of Bing photos.
+    Record any changes needed for the public binary and decide how to sign it.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-031 Polish the Windows release metadata and license information
+
+- **Task** — Align the app's publisher, description, version, license, and install instructions.
+- **Start with** — `src/BingWallpaper.csproj`, [LICENSE.txt](LICENSE.txt), and [README.md](README.md).
+- **Completion criteria**
+  - [ ] Check the product name, publisher, description, copyright, and version in the published EXE.
+  - [ ] Make the version, MIT license, and dependency notices available from the system tray.
+  - [ ] Verify the solution build, tests, and Windows x64 single-file publish.
+- **Status** — In progress
+- **Blocked by** — None
+
+### T-024 Add Wallpaper setup and connect Windows slideshow setup
+
+- **Task** — Replace the Settings window with Wallpaper setup. Implement the accessible folder picker and slideshow
+  handoff, with startup recovery and maintenance follow-up in
+  [Plan 3](docs/windows-ux-plan.md#plan-3--simplify-settings-slideshow-setup-and-maintenance).
+- **Start with** — `WallpaperSetupWindow.xaml`, `WallpaperSetupViewModel`, `SettingService`, and `ReleaseUpdates`.
+- **Completion criteria**
+  - [x] Wallpaper setup opens from the tray and the gallery's folder recovery action. It offers Browse,
+    Copy path, Save, and Cancel. It validates the draft and keeps it available after a save failure.
+  - [x] The slideshow command saves edits before handing off to Windows. Changing the folder preserves
+    older file paths and the saved first-page count.
+  - [ ] Run the interactive Wallpaper setup checks for the native picker, keyboard navigation, Narrator,
+    and Windows slideshow.
+  - [ ] On startup, a user with a malformed settings file can find the file, repair it, and retry.
+  - [ ] Make the version available with installed maintenance actions. Update feedback distinguishes a current
+    version, an unavailable asset, a failed check, a failed download, and a pending restart.
+- **Verification** — The solution built and all 103 tests passed. Off-screen WPF checks verified the folder
+  field name, validation feedback, dialog reuse, folder recovery, commands, and the Windows handoff with a test launcher.
+- **Status** — In progress
 - **Blocked by** — None
 
 ### T-025 Make sign-in, hide, and relaunch predictable
@@ -84,6 +157,18 @@
 - **Blocked by** — None
 
 ## Blocked
+
+### T-034 Add the Bing quiz link to the gallery
+
+- **Task** — Add **Take the Bing quiz** if Bing supplies a link that opens a playable quiz.
+- **Completion criteria**
+  - [ ] Verify that Bing opens a playable quiz in the markets where the app offers this action.
+  - [ ] Show the action only for a valid HTTPS Bing quiz link. Check how older links behave.
+- **Verification** — On 6 December 2026, two U.S. `quiz` values and one Japanese `quiz` value
+  opened ordinary Bing search results in clean Edge profiles. None showed a playable quiz.
+  [Bing homepage help][bing-homepage-help]
+- **Status** — Blocked
+- **Blocked by** — A verified feed link that opens a playable Bing quiz.
 
 ### T-022 Redesign the window and tray menus and add uninstall
 
@@ -228,7 +313,7 @@
 - **Task** — Follow the Windows 11 app theme. Use its light or dark surface and text colors
   and use the Windows accent for primary actions and selection highlights.
 - **Start with** — The fixed Material Design colors in [App.xaml](src/App.xaml) and the
-  resources used by `MainWindow.xaml` and `SettingWindow.xaml`.
+  resources used by `MainWindow.xaml` and `WallpaperSetupWindow.xaml`.
 - **Completion criteria**
   - [ ] Both windows choose the correct light or dark colors when opened. Switch the Windows app
     mode and accent while both windows are open and verify the colors update without a restart.
@@ -247,6 +332,51 @@
 
 ## Done
 
+### T-037 Fetch recent Bing wallpaper metadata in one request
+
+- **Result** — The downloader reads up to eight entries from one JSON archive request. It uses
+  Bing's publication dates and gives a new image its own file when an older history entry already
+  uses the date-based filename.
+- **Verification** — The solution built and all 107 tests passed, including retries, missing older
+  JPEGs, and file preservation. A live check saved eight JPEGs from one archive request and added
+  zero duplicates on repeat. All eight live JSON URLs matched the XML URLs. A separate U.S. request
+  for nine entries returned eight, each with a `startdate`. [U.S. feed][bing-us-feed]
+
+### T-030 Free gallery space after a successful refresh
+
+- **Result** — The gallery reclaims the footer space after a successful check. The tray tooltip
+  shows the last check time. A successful manual check shows a brief toast in the active gallery.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  zero footer height after success, the manual toast, and the footer's progress and recovery states.
+
+### T-029 Fix shortcut markers on accent buttons
+
+- **Result** — **Set as wallpaper** and **Open Windows Background settings** display their labels
+  without the underscore and support Alt+S and Alt+O.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  the rendered labels, UI Automation names, and registered access keys for both buttons.
+
+### T-028 Show routine feedback without an OK prompt
+
+- **Result** — The gallery shows a toast that closes automatically. The Windows tray reports
+  manual refresh and maintenance results when the gallery is in the background. Folder picker
+  errors appear beside the folder field. Scheduled checks stay quiet. Update restarts and
+  uninstall still ask for confirmation.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  toast timing, focus, live-region settings, and inline folder-picker feedback. Windows banner
+  delivery and Narrator speech still need an interactive check. See the [smoke checks](docs/smoke-checks.md).
+
+### T-027 Limit each build to one instance per account
+
+- **Result** — Each Windows account can run one installed app and one source build at the same
+  time. Duplicate launches exit quietly. BingWallpaper Dev has its own settings, history, logs,
+  and default wallpaper folder. The installed app manages Windows sign-in startup.
+- **Verification** — Debug and Release built with zero warnings and all 98 tests passed in each
+  configuration. Windows x64 single-file publish succeeded. An off-screen check with isolated
+  data and simulated registration exercised first install, side-by-side startup, duplicate
+  launches, settings save and reload, quiet sign-in, and an update restart while Dev stayed open.
+  The check used one Windows account and did not interact with its physical taskbar.
+
 ### T-026 Move the app menu to the tray and keep the photo caption visible
 
 - **Result** — The system tray owns the app menu. The gallery keeps its photo actions and
@@ -257,6 +387,23 @@
   480 × 320, 640 × 400, 900 × 575, and 1280 × 720. It also checked the source-build tray
   commands and exercised hide, reopen, refresh, and exit. Physical taskbar interaction and
   per-monitor display scaling were outside this check.
+
+### T-023 Make the photo library resizable and accessible
+
+- **Result** — The gallery adapts to narrow windows, keeps the selected photo during refresh, and
+  loads older wallpapers in date and ID order. Rows expose the title and Windows regional date
+  to Narrator. The gallery shows refresh, offline, missing-file, and wallpaper results beside
+  the relevant actions.
+- **Verification** — Debug and Release builds passed with zero warnings and all 95 tests passed in
+  each configuration. Tests covered three SQLite page boundaries during refresh, equal dates,
+  legacy and invalid page sizes, and offline retry. The filename test passed with UK and Thai
+  regional formats. On a signed-in Windows desktop, Snap and maximize passed at 100%, 150%, and
+  200% display scaling with text size at 135%. The preview, last credit line, focus, selection,
+  and actions remained available. Narrator's Speech Recap confirmed the list name, row title and
+  date, selection, and the wallpaper result. Windows applied the selected JPEG. File Explorer
+  selected it in its original folder after the destination changed, and the browser opened the
+  matching Bing image. The test restored the original scaling, text size, slideshow, and Narrator
+  state. The [photo library smoke checks](docs/smoke-checks.md#photo-library) cover these actions.
 
 ### T-021 Audit the Windows UI and plan its redesign
 
@@ -393,5 +540,14 @@
   Each failure left one log entry after shutdown. The installed log path was checked in code.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
+[official-bing-wallpaper]: https://www.microsoft.com/en-us/download/details.aspx?id=101202
+[windows-runtime-license]: https://github.com/dotnet/core/blob/main/license-information-windows.md
+[bing-services-agreement]: https://www.microsoft.com/en-us/servicesagreement
+[bing-homepage-help]: https://support.microsoft.com/en-us/bing/explore-the-homepage
+[bing-us-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=en-US&n=8
+[bing-japan-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=ja-JP&n=1
+[bing-uhd-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_UHD.jpg
+[bing-portrait-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_1080x1920.jpg
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
 [wpf-trimming]: https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities#wpf
+[windows-region-preferences]: https://learn.microsoft.com/en-us/globalization/locale/user-preferences

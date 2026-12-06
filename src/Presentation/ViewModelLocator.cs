@@ -7,5 +7,6 @@ public class ViewModelLocator
 {
     public static MainViewModel MainViewModel => App.ServiceProvider.GetRequiredService<MainViewModel>();
 
-    public static SettingViewModel SettingViewModel => App.ServiceProvider.GetRequiredService<SettingViewModel>();
+    public static WallpaperSetupViewModel WallpaperSetupViewModel =>
+        App.ServiceProvider.GetRequiredService<WallpaperSetupViewModel>();
 }

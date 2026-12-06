@@ -19,9 +19,10 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Open { get; }
     public RelayCommand Refresh { get; }
     public RelayCommand OpenFolder { get; }
-    public RelayCommand Settings { get; }
+    public RelayCommand WallpaperSetup { get; }
     public RelayCommand Hide { get; }
     public RelayCommand Exit { get; }
+    public RelayCommand About { get; }
     public RelayCommand Update { get; }
     public RelayCommand Uninstall { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
@@ -37,14 +38,15 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             if (!_exiting)
             {
-                await gallery.RefreshAsync();
+                await gallery.RefreshAsync(announceResult: true);
             }
         }, _ => !_exiting);
-        OpenFolder = new(_ => App.OpenWallpapersFolder());
-        Settings = new(_ => App.ShowSettings());
+        OpenFolder = new(_ => app.OpenWallpapersFolder());
+        WallpaperSetup = new(_ => App.ShowWallpaperSetup());
         Hide = new(_ => window.Hide(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
         Exit = new(async _ => await ExitAsync(), _ => _maintenanceStatus is null && !_exiting);
+        About = new(_ => App.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
         Update = new(async _ => await RunMaintenanceAsync(uninstall: false), CanManage);
         Uninstall = new(async _ => await RunMaintenanceAsync(uninstall: true), CanManage);
         gallery.PropertyChanged += (_, args) =>
@@ -113,9 +115,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
                 "BingWallpaper maintenance failed during {Stage}. {FailureReason}", _maintenanceStatus, ex.Message);
-            var message = uninstall ? "Could not start uninstall." : "Could not update BingWallpaper.";
-            ShowMessage($"{message}\n\n{ex.Message}\n\nYou can try again from Manage app.",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            var message = uninstall ? "Could not start uninstall." : "Could not complete the app update.";
+            _app.ShowNotification($"{message} Try again from Manage app.", warning: true);
         }
         finally
         {
@@ -129,13 +130,12 @@ internal sealed class AppMenuCommands : BaseViewModel
         var update = await updater.CheckAsync(WindowsInstallation.CurrentVersion);
         if (update is null)
         {
-            ShowMessage($"No update is available for BingWallpaper {WindowsInstallation.CurrentVersion}.",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            var version = WindowsInstallation.CurrentVersion;
+            _app.ShowNotification($"No installable update was found for BingWallpaper {version}.");
             return;
         }
 
-        if (ShowMessage($"Download BingWallpaper {update.Version} and restart the app?",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!ConfirmUpdate(update.Version))
         {
             return;
         }
@@ -150,15 +150,22 @@ internal sealed class AppMenuCommands : BaseViewModel
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
         ?? (_window.IsVisible && _window.WindowState != WindowState.Minimized ? _window : null);
 
-    private MessageBoxResult ShowMessage(string text, MessageBoxButton buttons, MessageBoxImage icon) =>
-        DialogOwner is { } owner ? MessageBox.Show(owner, text, "BingWallpaper", buttons, icon)
-            : MessageBox.Show(text, "BingWallpaper", buttons, icon);
+    private bool ConfirmUpdate(Version version)
+    {
+        var text = $"Download BingWallpaper {version} and restart the app?";
+        var result = DialogOwner is { } owner
+            ? MessageBox.Show(owner, text, "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No)
+            : MessageBox.Show(text, "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No);
+        return result == MessageBoxResult.Yes;
+    }
 
     private bool ConfirmUninstall()
     {
-        var settings = _app.Windows.OfType<SettingWindow>().FirstOrDefault();
+        var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
         var remove = new Forms.TaskDialogButton("&Uninstall");
-        var edit = new Forms.TaskDialogButton("&Return to Settings");
+        var edit = new Forms.TaskDialogButton("&Return to Wallpaper setup");
         var cancel = Forms.TaskDialogButton.Cancel;
         var page = new Forms.TaskDialogPage
         {
@@ -169,18 +176,18 @@ internal sealed class AppMenuCommands : BaseViewModel
             DefaultButton = cancel
         };
         page.Buttons.Add(remove);
-        if (settings is not null)
+        if (setup is not null)
         {
-            page.Text += "\n\nSettings is open. Return to Settings to save any edits.";
+            page.Text += "\n\nWallpaper setup is open. Return to it to save any edits.";
             page.Buttons.Add(edit);
         }
         page.Buttons.Add(cancel);
 
-        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)settings ?? _window).Handle;
+        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)setup ?? _window).Handle;
         var choice = Forms.TaskDialog.ShowDialog(handle, page);
-        if (choice == edit && settings is not null)
+        if (choice == edit && setup is not null)
         {
-            App.ShowWindow(settings);
+            App.ShowWindow(setup);
         }
         return choice == remove;
     }

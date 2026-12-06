@@ -11,6 +11,7 @@ namespace BingWallpaper.Infrastructure.Windows;
 internal sealed class WindowsInstallation : IDisposable
 {
     private const string ProductName = "BingWallpaper";
+    private const string DevelopmentDataName = "BingWallpaper.Dev";
     private const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     private const string LegacyUninstallKey = UninstallRoot + @"\{F1B1B91D-CFA3-498C-A858-2F6585F46CB7}_is1";
     private const string UninstallKey = UninstallRoot + @"\" + ProductName;
@@ -28,26 +29,30 @@ internal sealed class WindowsInstallation : IDisposable
     private static readonly string PreviousExecutable = Path.Combine(InstallDirectory, "BingWallpaper.previous");
     private static readonly string ProgramsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
     private static readonly string ShortcutPath = Path.Combine(ProgramsDirectory, ProductName + ".lnk");
+    private static readonly TimeSpan InstallationLockTimeout = TimeSpan.FromSeconds(2);
 
-    private FileStream? installationLock;
+    private FileStream? _applicationLock;
 
-    public static string DataDirectory { get; } = Path.Combine(LocalAppData, ProductName);
-    public static string DatabasePath => Path.Combine(IsInstalled ? DataDirectory : AppContext.BaseDirectory, DatabaseName);
+    public static string DataDirectory { get; } = Path.Combine(LocalAppData,
+        IsDevelopment ? DevelopmentDataName : ProductName);
+    public static string DatabasePath => Path.Combine(DataDirectory, DatabaseName);
+    public static string DisplayName => IsDevelopment ? "BingWallpaper Dev" : ProductName;
     public static string PendingExecutable { get; } = Path.Combine(InstallDirectory, "BingWallpaper.pending");
     public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
-    public static bool IsInstalled => IsPackaged && IsRunningFrom(InstalledExecutable);
+    public static bool IsInstalled => !IsDevelopment && IsRunningFrom(InstalledExecutable);
 
     private static string ProcessPath => Environment.ProcessPath
         ?? throw new InvalidOperationException("The BingWallpaper executable path is unavailable.");
 
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An empty location identifies the release bundle.")]
-    private static bool IsPackaged => string.IsNullOrEmpty(Assembly.GetExecutingAssembly().Location);
+    public static bool IsDevelopment => !string.IsNullOrEmpty(Assembly.GetExecutingAssembly().Location);
 
     public bool StartApplication(string[] arguments)
     {
-        if (!IsPackaged)
+        if (IsDevelopment)
         {
-            return true;
+            _applicationLock = TryAcquireLock(DataDirectory);
+            return _applicationLock is not null;
         }
 
         if (IsRunningFrom(MaintenanceExecutable))
@@ -97,7 +102,13 @@ internal sealed class WindowsInstallation : IDisposable
             WaitForExit(helperId);
         }
 
-        var applicationLock = AcquireLock();
+        // The installer can still hold the lock when its first app process starts.
+        var applicationLock = TryAcquireLock(DataDirectory, InstallationLockTimeout);
+        if (applicationLock is null)
+        {
+            return false;
+        }
+
         try
         {
             ClearUpdateFiles();
@@ -108,7 +119,7 @@ internal sealed class WindowsInstallation : IDisposable
             throw;
         }
 
-        installationLock = applicationLock;
+        _applicationLock = applicationLock;
         return true;
     }
 
@@ -129,7 +140,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    public void Dispose() => installationLock?.Dispose();
+    public void Dispose() => _applicationLock?.Dispose();
 
     public static Version ReadVersion(string executable)
     {
@@ -505,11 +516,16 @@ internal sealed class WindowsInstallation : IDisposable
         return null;
     }
 
-    private static FileStream AcquireLock()
+    private static FileStream AcquireLock() => TryAcquireLock(DataDirectory, InstallationLockTimeout)
+        ?? throw new InvalidOperationException("BingWallpaper is already running. Exit it and try again.");
+
+    internal static FileStream? TryAcquireLock(string dataDirectory, TimeSpan timeout = default)
     {
-        Directory.CreateDirectory(DataDirectory);
-        var lockPath = Path.Combine(DataDirectory, "installation.lock");
-        for (var attempt = 0; ; attempt++)
+        Directory.CreateDirectory(dataDirectory);
+        // Keep the installed lock path so earlier releases and their helpers share this lock.
+        var lockPath = Path.Combine(dataDirectory, "installation.lock");
+        var started = Stopwatch.GetTimestamp();
+        while (true)
         {
             try
             {
@@ -517,9 +533,9 @@ internal sealed class WindowsInstallation : IDisposable
             }
             catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
             {
-                if (attempt == 20)
+                if (Stopwatch.GetElapsedTime(started) >= timeout)
                 {
-                    throw new InvalidOperationException("BingWallpaper is already running. Exit it and try again.", ex);
+                    return null;
                 }
 
                 Thread.Sleep(100);

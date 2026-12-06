@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BingWallpaper.Data;
@@ -6,7 +7,8 @@ using Microsoft.Extensions.Configuration;
 
 namespace BingWallpaper.Settings;
 
-public class SettingService(ApplicationDbContext dbContext, string userSettingsPath) : ISettingService
+public class SettingService(ApplicationDbContext dbContext, string userSettingsPath, bool isDevelopment = false)
+    : ISettingService
 {
     private const string SettingsSection = nameof(ApplicationSettings);
 
@@ -26,16 +28,31 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         }
 
         using var configuration = new ConfigurationManager();
-        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json")
-            ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
-        configuration.AddJsonStream(defaults).AddJsonFile(userSettingsPath, optional: true);
+        using var defaults = OpenDefaults("appsettings.json");
+        using var developmentDefaults = isDevelopment ? OpenDefaults("appsettings.Development.json") : null;
+        configuration.AddJsonStream(defaults);
+        if (developmentDefaults is not null)
+        {
+            configuration.AddJsonStream(developmentDefaults);
+        }
 
-        var settings = configuration.GetRequiredSection(SettingsSection).Get<ApplicationSettings>()
-            ?? throw new InvalidDataException("The ApplicationSettings section does not contain settings.");
+        configuration.AddJsonFile(userSettingsPath, optional: true);
+
+        var section = configuration.GetRequiredSection(SettingsSection);
+        var settings = new ApplicationSettings
+        {
+            BasePath = section[nameof(ApplicationSettings.BasePath)] ?? string.Empty,
+            RunOnStartup = section.GetValue<bool>(nameof(ApplicationSettings.RunOnStartup)),
+            InitialLoadingImageCount = int.TryParse(section[nameof(ApplicationSettings.InitialLoadingImageCount)],
+                CultureInfo.InvariantCulture, out var count) ? count : ApplicationSettings.DefaultInitialLoadingImageCount
+        };
         ValidateBasePath(settings);
         settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
         return settings;
     }
+
+    private static Stream OpenDefaults(string name) => typeof(SettingService).Assembly.GetManifestResourceStream(name)
+        ?? throw new InvalidOperationException($"The embedded {name} resource is missing.");
 
     public void SaveData(ApplicationSettings applicationSettings)
     {

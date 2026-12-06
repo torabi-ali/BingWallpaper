@@ -2,6 +2,8 @@ namespace BingWallpaper.Settings;
 
 public record ApplicationSettings
 {
+    internal const int DefaultInitialLoadingImageCount = 10;
+
     public bool RunOnStartup { get; set; }
 
     public int InitialLoadingImageCount { get; set; }

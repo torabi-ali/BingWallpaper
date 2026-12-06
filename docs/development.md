@@ -17,10 +17,21 @@ dotnet run --project .\src\BingWallpaper.csproj
 applies SQLite migrations, and loads and applies settings. It then loads `App.xaml` and starts
 the WPF message loop. `App.xaml.cs` manages the windows and system tray.
 
-When you run from source, the app stores `BingWallpaper.db` and `Logs` next to the executable. An installed app keeps
-these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations at startup. The default image directory
-is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
-registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
+Source builds run as **BingWallpaper Dev** in both Debug and Release. The published single-file
+installer installs **BingWallpaper**. Each Windows account can run one instance of each app at the
+same time. A duplicate launch exits quietly. Use the existing tray icon to reopen its gallery.
+
+| App | Settings, database, and logs | Default wallpaper folder |
+| --- | --- | --- |
+| BingWallpaper | `%LOCALAPPDATA%\BingWallpaper` | `%USERPROFILE%\Pictures\BingWallpaper` |
+| BingWallpaper Dev | `%LOCALAPPDATA%\BingWallpaper.Dev` | `%USERPROFILE%\Pictures\BingWallpaper Dev` |
+
+Development starts with its own settings and history. Earlier source builds stored history beside
+the executable and used the installed app's settings. Those files stay in their original locations.
+Only the installed app offers Windows sign-in startup. Launch the installed app once to apply its
+saved sign-in choice if an older source build changed the registration. Use a test Windows profile
+when testing installation, sign-in, or changes to the desktop wallpaper. See the
+[manual smoke checks](smoke-checks.md).
 
 ## Automated tests
 
@@ -36,9 +47,9 @@ Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.
 
 - Wallpaper tests cover history order and paging, download scheduling, file and database writes,
   duplicate images, failed downloads, and retries.
-- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. They also check
-  that Save applies edits after a successful write and keeps Settings open when the file is
-  malformed or locked.
+- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. Wallpaper setup
+  tests cover folder validation, the clipboard, save and cancel, and the handoff to Windows. They
+  also check that the dialog keeps the draft open when the settings file is malformed or locked.
 - Update and installer tests cover release selection, asset verification, interrupted downloads,
   executable replacement and rollback, and legacy database copy.
 
@@ -58,18 +69,24 @@ put its directory first on `PATH` before starting VS Code.
 
 ## Application settings
 
-`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds these
-defaults in the app. The Settings window saves changes to
-`%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
-the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
+`src/appsettings.json` supplies defaults in the `ApplicationSettings` section.
+`src/appsettings.Development.json` overrides specific defaults for the source build. The build
+embeds both files. Wallpaper setup saves changes to `appsettings.json` in the active app data folder.
+Values in that file override the defaults. Restart the app after editing the file by hand.
+The app expands Windows environment variables in `BasePath`.
 
-Save updates the known settings and preserves other JSON keys and sections. Save reports an error
-if the wallpaper folder is unavailable or the app cannot read or replace the file. The Settings
-window stays open and the app continues to use the active settings. If Windows rejects the startup
-choice after Save writes the file, the window stays open so you can retry.
+Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
+It preserves other JSON keys and sections. An unavailable folder or a settings file error keeps
+the draft open and the active settings in use. If Windows rejects the startup choice after the
+app saves the file, the dialog reports the partial save so you can retry. **Copy path** copies
+the expanded folder path without saving the draft.
 
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.
+
+The gallery uses the saved `InitialLoadingImageCount` for the first page. It uses 10 when the
+value is missing, invalid, or less than 1, and caps larger values at 100. **Load older wallpapers**
+loads up to 10 more at a time.
 
 ## Logging
 
@@ -138,6 +155,19 @@ dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained
 Run the published executable on a test Windows profile before you push the release tag. Follow the
 [installation and update checks](smoke-checks.md#installed-app).
 
+Run the command below to check the metadata shown in File Explorer under **Properties > Details**.
+File version uses four parts. Product version uses the three-part project version.
+
+```powershell
+(Get-Item .\artifacts\windows\BingWallpaper.exe).VersionInfo |
+    Format-List FileDescription, ProductName, CompanyName, LegalCopyright, FileVersion, ProductVersion
+```
+
+When you change a bundled dependency or the Windows runtime, check the published files against
+the [third-party notices](../THIRD-PARTY-NOTICES.txt). The .NET runtime pack supplies its
+`LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`. The app embeds the project license and the notices
+so users can read them offline from **About BingWallpaper…** in the tray menu.
+
 ### GitHub Actions
 
 The [build workflow](../.github/workflows/build.yml) builds and tests pull requests to `main`
@@ -155,7 +185,8 @@ git push origin v2.9.2
 ```
 
 The tag run checks the version, builds the solution, runs the tests, and packages the same
-Windows x64 executable as the local publish. Push the tag and let Actions create the release.
+Windows x64 executable as the local publish. It checks the published executable's product name,
+company, description, copyright, and product version against the project metadata.
 The job uploads `BingWallpaper.exe`, reads the release back by ID, and checks that it has one
 asset with the expected name, size, and SHA-256 digest. It then publishes the draft as the
 latest stable release. On retry it reuses the release for that tag. If a public release and

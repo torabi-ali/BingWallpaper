@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Security;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Markup;
@@ -35,9 +34,6 @@ public partial class App : Application
             new FrameworkPropertyMetadata(language));
         base.OnStartup(e);
 
-        var wallpaperPath = _services.GetRequiredService<ApplicationSettings>().BasePath;
-        var wallpaperFolderReady = TryPrepareWallpaperFolder(wallpaperPath);
-
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Closing += (_, args) =>
@@ -52,29 +48,22 @@ public partial class App : Application
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         System.Windows.Forms.Application.EnableVisualStyles();
         _trayIcon = new TrayIcon(commands);
+        viewModel.AnnounceFeedback += feedback =>
+        {
+            if (feedback == GalleryFeedback.Refresh && !window.IsActive
+                && _wallpaperRefreshTimer is { IsEnabled: true })
+            {
+                var message = viewModel.UnavailableFolder is null ? viewModel.RefreshStatus
+                    : "Wallpaper folder unavailable. Choose a folder in Wallpaper setup.";
+                _trayIcon?.ShowNotification(message, warning: viewModel.CanRetryRefresh);
+            }
+        };
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
         _wallpaperRefreshTimer.Start();
-        if (!wallpaperFolderReady)
-        {
-            window.ContentRendered += ShowFolderWarning;
-        }
-
         if (e.Args is not [NativeMethods.SignInArgument])
         {
             window.Show();
-        }
-
-        void ShowFolderWarning(object? sender, EventArgs args)
-        {
-            window.ContentRendered -= ShowFolderWarning;
-            var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
-            if (!Directory.Exists(path) && MessageBox.Show(window,
-                    $"The wallpapers folder is unavailable.\n\n{path}\n\nOpen Settings to choose another folder?",
-                    "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-            {
-                ShowSettings();
-            }
         }
     }
 
@@ -110,26 +99,14 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    internal static void ShowSettings()
+    internal static void ShowWallpaperSetup(bool focusFolder = false)
     {
-        var window = Current.Windows.OfType<SettingWindow>().FirstOrDefault()
-            ?? ServiceProvider.GetRequiredService<SettingWindow>();
+        var window = Current.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault()
+            ?? ServiceProvider.GetRequiredService<WallpaperSetupWindow>();
         ShowWindow(window);
-    }
-
-    private bool TryPrepareWallpaperFolder(string path)
-    {
-        try
+        if (focusFolder)
         {
-            Directory.CreateDirectory(path);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or SecurityException)
-        {
-            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
-                "Could not prepare the wallpaper folder {WallpaperPath}. {FailureReason}", path, ex.Message);
-            return false;
+            window.FocusFolder();
         }
     }
 
@@ -144,13 +121,25 @@ public partial class App : Application
         window.Activate();
     }
 
-    internal static void OpenWallpapersFolder()
+    internal void ShowNotification(string message, bool warning = false)
     {
-        var path = ServiceProvider.GetRequiredService<ApplicationSettings>().BasePath;
+        if (MainWindow is MainWindow { IsActive: true } gallery)
+        {
+            gallery.ShowToast(message);
+        }
+        else
+        {
+            _trayIcon?.ShowNotification(message, warning);
+        }
+    }
+
+    internal void OpenWallpapersFolder()
+    {
+        var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
         if (!Directory.Exists(path))
         {
-            MessageBox.Show($"The wallpapers folder is unavailable.\n\n{path}", "BingWallpaper",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowNotification("The wallpapers folder is unavailable. Choose a folder in Wallpaper setup.",
+                warning: true);
             return;
         }
 
@@ -160,8 +149,9 @@ public partial class App : Application
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show($"Could not open the wallpapers folder.\n\n{path}\n\n{ex.Message}", "BingWallpaper",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
+                "Could not open the wallpapers folder {WallpaperPath}. {FailureReason}", path, ex.Message);
+            ShowNotification("Could not open the wallpapers folder. Try again from the tray menu.", warning: true);
         }
     }
 }

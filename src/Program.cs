@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security;
 using System.Windows;
 using BingWallpaper.Data;
@@ -28,7 +27,9 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "BingWallpaper installation", MessageBoxButton.OK, MessageBoxImage.Error);
+            var title = WindowsInstallation.IsDevelopment
+                ? WindowsInstallation.DisplayName : "BingWallpaper installation";
+            MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
 
@@ -47,7 +48,6 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += logUnhandledException;
         try
         {
-            SetDefaultCulture();
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
             var settings = services.GetRequiredService<ApplicationSettings>();
             try
@@ -81,7 +81,7 @@ internal static class Program
         services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()),
             ServiceLifetime.Singleton);
 
-        services.AddHttpClient("Default", client => client.BaseAddress = new Uri("https://bing.com"));
+        services.AddHttpClient("Default", client => client.BaseAddress = new Uri("https://www.bing.com"));
         services.AddHttpClient<ReleaseUpdates>(client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"BingWallpaper/{WindowsInstallation.CurrentVersion}");
@@ -96,42 +96,31 @@ internal static class Program
 
         var userSettingsPath = Path.Combine(WindowsInstallation.DataDirectory, "appsettings.json");
         services.AddSingleton<ISettingService>(provider => new SettingService(
-            provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath));
+            provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath, WindowsInstallation.IsDevelopment));
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
-        services.AddTransient<SettingViewModel>();
-        services.AddTransient<SettingWindow>();
+        services.AddTransient<WallpaperSetupViewModel>();
+        services.AddTransient<WallpaperSetupWindow>();
 
         return services.BuildServiceProvider();
     }
 
     private static Logger CreateFileLogger()
     {
-        var baseDirectory = WindowsInstallation.IsInstalled
-            ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory;
-        var logPath = Path.Combine(baseDirectory, "Logs", "BingWallpaper-.jsonl");
+        var logPath = Path.Combine(WindowsInstallation.DataDirectory, "Logs", "BingWallpaper-.jsonl");
         var assemblyVersion = typeof(Program).Assembly.GetName().Version
             ?? throw new InvalidOperationException("The application assembly has no version.");
 
         return new LoggerConfiguration()
             .MinimumLevel.Warning()
-            .Enrich.WithProperty("service.name", nameof(BingWallpaper))
+            .Enrich.WithProperty("service.name", WindowsInstallation.DisplayName)
             .Enrich.WithProperty("service.version", assemblyVersion.ToString(3))
             .WriteTo.File(new JsonFormatter(renderMessage: true), logPath, rollingInterval: RollingInterval.Day,
                 shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
             .CreateLogger();
-    }
-
-    private static void SetDefaultCulture()
-    {
-        var culture = new CultureInfo("en-GB");
-        CultureInfo.CurrentCulture = culture;
-        CultureInfo.CurrentUICulture = culture;
-        CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
 
     private static void LogUnexpectedError(ILogger<App> logger, Exception exception)

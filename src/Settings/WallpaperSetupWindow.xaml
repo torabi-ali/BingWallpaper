@@ -1,0 +1,71 @@
+<Window x:Class="BingWallpaper.Settings.WallpaperSetupWindow" WindowStartupLocation="CenterScreen"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:presentation="clr-namespace:BingWallpaper.Presentation"
+        DataContext="{Binding Source={StaticResource Locator}, Path=WallpaperSetupViewModel}"
+        presentation:CloseAction.CloseCommand="{Binding CloseWindowFlag}"
+        FocusManager.FocusedElement="{Binding ElementName=FolderPath}"
+        Title="Wallpaper setup" SizeToContent="Height" Width="550" MinWidth="380">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="SetupFeedback" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,8,0,0" />
+                <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+                <Style.Triggers>
+                    <Trigger Property="Text" Value="">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding CancelCommand}" />
+    </Window.InputBindings>
+    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24">
+            <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
+                   Padding="0,0,0,6" FontWeight="SemiBold" />
+            <TextBox x:Name="FolderPath" Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="Wallpaper folder" />
+            <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
+                       Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                       TargetUpdated="FolderFeedbackUpdated" />
+            <WrapPanel Margin="0,8,0,0">
+                <Button Content="_Browse…" Click="BrowseFolder" Margin="0,0,8,4" />
+                <Button Content="_Copy path" Command="{Binding CopyPathCommand}" Margin="0,0,0,4" />
+            </WrapPanel>
+            <TextBlock Text="New wallpapers are saved here. Older wallpapers stay in their original folders."
+                       TextWrapping="Wrap" Margin="0,4,0,0" />
+
+            <Separator Margin="0,16" />
+            <TextBlock Text="Windows slideshow" FontWeight="SemiBold" />
+            <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."
+                       TextWrapping="Wrap" Margin="0,6,0,10" />
+            <Button Command="{Binding OpenBackgroundSettingsCommand}"
+                    AutomationProperties.Name="Open Windows Background settings"
+                    Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left">
+                <AccessText>_Open Windows Background settings</AccessText>
+            </Button>
+
+            <StackPanel x:Name="StartupOption" Margin="0,16,0,0">
+                <CheckBox Content="Start BingWallpaper when I sign _in"
+                          IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="BingWallpaper downloads in the background when you sign in."
+                           TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <TextBlock x:Name="SetupStatus" Style="{StaticResource SetupFeedback}"
+                       Text="{Binding Status, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                       TargetUpdated="StatusUpdated" />
+            <WrapPanel HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80" Margin="0,0,8,0" />
+                <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
