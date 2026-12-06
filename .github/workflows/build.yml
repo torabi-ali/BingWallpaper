@@ -1,0 +1,33 @@
+name: Build
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows build
+    if: github.event.action != 'closed' || github.event.pull_request.merged
+    runs-on: windows-2025
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build solution
+        run: dotnet build .\DaywardGallery.slnx -c Release
+
+      - name: Test solution
+        run: dotnet test .\DaywardGallery.slnx -c Release --no-build

@@ -1,0 +1,150 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_ASSET: DaywardGallery.exe
+
+jobs:
+  build:
+    name: Package tagged commit
+    if: github.event.created && !github.event.deleted
+    runs-on: windows-2025
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check release tag
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = $env:GITHUB_REF_NAME
+          $version = dotnet msbuild .\src\DaywardGallery.csproj -p:Configuration=Release -getProperty:Version
+          if ($tag -cnotmatch '\Av(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z' -or $tag -cne "v$version") {
+              throw "Release tag '$tag' must match the three-part project version 'v$version'."
+          }
+
+      - name: Build solution
+        run: dotnet build .\DaywardGallery.slnx -c Release
+
+      - name: Test solution
+        run: dotnet test .\DaywardGallery.slnx -c Release --no-build
+
+      - name: Package Windows x64 executable
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish .\src\DaywardGallery.csproj -c Release -r win-x64 --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+              -o .\artifacts\windows
+          $version = (Get-Item .\artifacts\windows\DaywardGallery.exe).VersionInfo
+          $fileTag = "v$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
+          if ($fileTag -cne $env:GITHUB_REF_NAME) {
+              throw "Executable version '$fileTag' must match release tag '$env:GITHUB_REF_NAME'."
+          }
+          $project = dotnet msbuild .\src\DaywardGallery.csproj -nologo -p:Configuration=Release `
+              '-getProperty:Product,Company,AssemblyTitle,Copyright,Version' | ConvertFrom-Json
+          $expected = @{
+              ProductName = $project.Properties.Product
+              CompanyName = $project.Properties.Company
+              FileDescription = $project.Properties.AssemblyTitle
+              LegalCopyright = $project.Properties.Copyright
+              FileVersion = "$($project.Properties.Version).0"
+              ProductVersion = $project.Properties.Version
+          }
+          foreach ($field in $expected.Keys) {
+              if (!$expected[$field] -or $version.$field -cne $expected[$field]) {
+                  throw "Executable $field is '$($version.$field)'. Expected '$($expected[$field])'."
+              }
+          }
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: artifacts/windows/${{ env.RELEASE_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish stable release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+
+      - name: Verify and publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          $file = Get-Item -LiteralPath $env:RELEASE_ASSET
+          if ($file.Length -eq 0) { throw "The installer is empty." }
+          $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $title = "Dayward Gallery $tag"
+          $notesPath = "docs/release-notes/$($tag.Substring(1)).md"
+          $body = (gh api "repos/$repo/contents/${notesPath}?ref=$tag" `
+              -H 'Accept: application/vnd.github.raw+json') -join "`n"
+          if ([string]::IsNullOrWhiteSpace($body)) { throw "Release notes for $tag are empty." }
+
+          $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | @json' |
+              ForEach-Object { ConvertFrom-Json $_ } | Where-Object tag_name -CEQ $tag)
+          $published = $releases | Where-Object { !$_.draft }
+          if ($published) {
+              $release = $published
+          } elseif ($releases.Count -eq 1) {
+              $release = $releases[0]
+          } elseif ($releases.Count -eq 0) {
+              $release = gh api -X POST "repos/$repo/releases" -f "tag_name=$tag" -f "name=$title" `
+                  -F draft=true -f "body=$body" |
+                  ConvertFrom-Json
+          } else {
+              throw "Multiple drafts exist for $tag. Review them before retrying."
+          }
+
+          if ($release.prerelease) { throw "Release $($release.id) is marked as a prerelease." }
+          if ($release.name -cne $title -or $release.body -cne $body) {
+              throw "Release $($release.id) title or notes differ from the tagged release."
+          }
+          $endpoint = "repos/$repo/releases/$($release.id)"
+          Write-Host "Checking release $($release.id) for $tag (draft=$($release.draft))."
+          $name = $file.Name
+          if ($release.assets.Count -gt 1 -or ($release.assets.Count -eq 1 -and $release.assets[0].name -cne $name)) {
+              throw "Release $($release.id): expected only $name. Found $($release.assets.name -join ', ')."
+          }
+          if ($release.assets.Count -eq 0) {
+              $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+              Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/$endpoint/assets?name=$name" `
+                  -Headers $headers -ContentType 'application/octet-stream' -InFile $file.FullName | Out-Null
+          }
+          $release = gh api $endpoint | ConvertFrom-Json
+          $asset = $release.assets | Select-Object -First 1
+          if ($release.assets.Count -ne 1 -or $asset.name -cne $name -or $asset.state -ne 'uploaded' -or
+              $asset.size -ne $file.Length -or $asset.digest -cne $digest) {
+              throw ("Release $($release.id): expected one uploaded $name, $($file.Length) bytes, $digest. " +
+                  "Found $($release.assets.Count) assets. First asset: $($asset.name), " +
+                  "state=$($asset.state), $($asset.size) bytes, digest=$($asset.digest).")
+          }
+          if ($release.draft) {
+              gh api -X PATCH $endpoint -F draft=false -f make_latest=true --silent
+          }

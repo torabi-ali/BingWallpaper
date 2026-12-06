@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/DaywardGallery.csproj" />
+  <Project Path="tests/DaywardGallery.Tests.csproj" />
+</Solution>

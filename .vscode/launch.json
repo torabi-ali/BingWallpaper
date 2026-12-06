@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug DaywardGallery",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build DaywardGallery",
+      "program": "${workspaceFolder}/src/bin/Debug/net10.0-windows/DaywardGallery.exe",
+      "cwd": "${workspaceFolder}/src/bin/Debug/net10.0-windows",
+      "console": "internalConsole"
+    }
+  ]
+}
