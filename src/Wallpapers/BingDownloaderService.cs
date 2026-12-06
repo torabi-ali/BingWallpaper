@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
-using System.Xml.Serialization;
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -12,6 +13,7 @@ namespace BingWallpaper.Wallpapers;
 public class BingDownloaderService(ApplicationDbContext applicationDbContext, ApplicationSettings settings, IHttpClientFactory httpClientFactory, ILogger<BingDownloaderService> logger) : IBingDownloaderService
 {
     private readonly SemaphoreSlim _databaseLock = new(1);
+    private readonly SemaphoreSlim _downloadLock = new(1);
 
     public async Task<List<ImageInfo>> GetImagesPagedAsync(ImageInfo? before = null, int pageSize = 10)
     {
@@ -34,27 +36,83 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         }
     }
 
-    public async Task<ImageInfo?> GetBingImageAsync(int index, CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(int count,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var createdOn = DateTime.Today.AddDays(-index);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, IBingDownloaderService.ArchiveImageLimit);
+
+        using var httpClient = httpClientFactory.CreateClient("Default");
+        var archive = await GetArchiveAsync(httpClient, count, cancellationToken);
+
+        // Bing returns the newest image first. Save older images first so retries can resume from history.
+        for (var index = Math.Min(archive.Length, count) - 1; index >= 0; index--)
+        {
+            ImageInfo? image;
+            await _downloadLock.WaitAsync(cancellationToken);
+            try
+            {
+                image = await DownloadImageAsync(httpClient, archive[index], isOlder: index > 0, cancellationToken);
+            }
+            finally
+            {
+                _downloadLock.Release();
+            }
+
+            if (image is not null)
+            {
+                yield return image;
+            }
+        }
+    }
+
+    private async Task<BingImageDto?[]> GetArchiveAsync(HttpClient httpClient, int count,
+        CancellationToken cancellationToken)
+    {
         var stage = "requesting the Bing wallpaper list";
         try
         {
-            var apiAddress = $"/HPImageArchive.aspx?format=xml&idx={index}&n=1&mkt=en-US";
-            using var httpClient = httpClientFactory.CreateClient("Default");
-            using var xmlResponse = await httpClient.GetAsync(apiAddress, cancellationToken);
-            xmlResponse.EnsureSuccessStatusCode();
+            var apiAddress = $"/HPImageArchive.aspx?format=js&idx=0&n={count}&mkt=en-US";
+            using var response = await httpClient.GetAsync(apiAddress, cancellationToken);
+            response.EnsureSuccessStatusCode();
 
             stage = "reading the Bing wallpaper list";
-            using var xmlContentStream = await xmlResponse.Content.ReadAsStreamAsync(cancellationToken);
-            var serializer = new XmlSerializer(typeof(BingImagesDto));
-            if (serializer.Deserialize(xmlContentStream) is not BingImagesDto { Image: { } metadata }
-                || string.IsNullOrWhiteSpace(metadata.Url))
+            if (await response.Content.ReadFromJsonAsync<BingImagesDto>(cancellationToken) is not
+                { Images: { Length: > 0 } images })
             {
-                throw new InvalidDataException("Bing returned a wallpaper list without an image URL.");
+                throw new InvalidDataException("Bing returned an empty wallpaper list.");
             }
 
+            return images;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogDownloadFailure(ex, null, stage);
+            throw;
+        }
+    }
+
+    private async Task<ImageInfo?> DownloadImageAsync(HttpClient httpClient, BingImageDto? metadata, bool isOlder,
+        CancellationToken cancellationToken)
+    {
+        DateTime? publishedOn = null;
+        var stage = "validating the Bing wallpaper metadata";
+        try
+        {
+            if (metadata is null || string.IsNullOrWhiteSpace(metadata.Url))
+            {
+                throw new InvalidDataException("Bing returned a wallpaper without an image URL.");
+            }
+
+            if (!DateTime.TryParseExact(metadata.StartDate, "yyyyMMdd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var createdOn))
+            {
+                throw new InvalidDataException("Bing did not provide a valid wallpaper publication date.");
+            }
+
+            publishedOn = createdOn;
             stage = "checking saved wallpaper history";
+            string path;
             await _databaseLock.WaitAsync(cancellationToken);
             try
             {
@@ -63,6 +121,9 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 {
                     return null;
                 }
+
+                stage = "preparing the wallpaper file path";
+                path = await GetWallpaperPathAsync(createdOn, cancellationToken);
             }
             finally
             {
@@ -70,18 +131,16 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
             }
 
             stage = "validating the Bing wallpaper metadata";
-            if (metadata is not { Headline: { } headline, Copyright: { } copyright })
+            if (metadata is not { Title: { } title, Copyright: { } copyright })
             {
-                throw new InvalidDataException("Bing did not provide a wallpaper headline or copyright.");
+                throw new InvalidDataException("Bing did not provide a wallpaper title or copyright.");
             }
 
-            var fileName = createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jpg";
-            stage = "preparing the wallpaper file path";
             var image = new ImageInfo
             {
-                Name = fileName,
-                Path = Path.Combine(settings.BasePath, fileName),
-                Headline = headline,
+                Name = Path.GetFileName(path),
+                Path = path,
+                Headline = title,
                 Url = metadata.Url,
                 Copyright = copyright,
                 CreatedOn = createdOn
@@ -93,7 +152,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
             {
                 fileResponse.EnsureSuccessStatusCode();
             }
-            catch (HttpRequestException ex) when (index > 0 && ex.StatusCode == HttpStatusCode.NotFound)
+            catch (HttpRequestException ex) when (isOlder && ex.StatusCode == HttpStatusCode.NotFound)
             {
                 LogDownloadFailure(ex, createdOn, stage);
                 return null;
@@ -181,19 +240,47 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            LogDownloadFailure(ex, createdOn, stage);
+            LogDownloadFailure(ex, publishedOn, stage);
             throw;
         }
     }
 
-    private void LogDownloadFailure(Exception exception, DateTime createdOn, string stage)
+    private async Task<string> GetWallpaperPathAsync(DateTime publishedOn, CancellationToken cancellationToken)
+    {
+        var folder = settings.BasePath;
+        var date = publishedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var path = Path.Combine(folder, date + ".jpg");
+        var suffix = 1;
+
+        // Older versions used the Windows date, which can differ from Bing's publication date.
+        while (await applicationDbContext.Images.AnyAsync(
+            image => EF.Functions.Collate(image.Path, "NOCASE") == path, cancellationToken)
+            || (suffix > 1 && File.Exists(path)))
+        {
+            suffix++;
+            path = Path.Combine(folder, $"{date}-{suffix.ToString(CultureInfo.InvariantCulture)}.jpg");
+        }
+
+        return path;
+    }
+
+    private void LogDownloadFailure(Exception exception, DateTime? publishedOn, string stage)
     {
         using var scope = exception is HttpRequestException { StatusCode: { } status }
             ? logger.BeginScope(new Dictionary<string, object> { ["http.response.status_code"] = (int)status })
             : null;
-        logger.LogError(new EventId(1001, "WallpaperDownloadFailed"), exception,
-            "Could not download the Bing wallpaper for {WallpaperDate} while {DownloadStage}. {FailureReason}",
-            createdOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stage,
-            exception.GetBaseException().Message);
+        var eventId = new EventId(1001, "WallpaperDownloadFailed");
+        var reason = exception.GetBaseException().Message;
+        if (publishedOn is { } date)
+        {
+            logger.LogError(eventId, exception,
+                "Could not download the Bing wallpaper for {WallpaperDate} while {DownloadStage}. {FailureReason}",
+                date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stage, reason);
+        }
+        else
+        {
+            logger.LogError(eventId, exception,
+                "Could not download the Bing wallpaper while {DownloadStage}. {FailureReason}", stage, reason);
+        }
     }
 }

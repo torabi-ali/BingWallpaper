@@ -81,7 +81,7 @@ internal static class Program
         services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()),
             ServiceLifetime.Singleton);
 
-        services.AddHttpClient("Default", client => client.BaseAddress = new Uri("https://bing.com"));
+        services.AddHttpClient("Default", client => client.BaseAddress = new Uri("https://www.bing.com"));
         services.AddHttpClient<ReleaseUpdates>(client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"BingWallpaper/{WindowsInstallation.CurrentVersion}");

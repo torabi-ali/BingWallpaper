@@ -15,7 +15,6 @@ namespace BingWallpaper.Wallpapers;
 
 public class MainViewModel : BaseViewModel
 {
-    private const int BingImageAvailableDays = 7;
     private const int MaxFirstPageSize = 100;
     private static readonly Uri BingUri = new("https://bing.com");
 
@@ -224,13 +223,13 @@ public class MainViewModel : BaseViewModel
 
     private async Task RefreshCoreAsync(CancellationToken cancellationToken)
     {
-        var days = 0;
+        var imageCount = 0;
         var today = _getToday();
         var folder = _settings.BasePath;
         _dispatch(() =>
         {
-            days = _images.Count == 0 ? BingImageAvailableDays
-                : Math.Min((today - _images[0].CreatedOn.Date).Days, BingImageAvailableDays);
+            imageCount = _images.Count == 0 ? IBingDownloaderService.ArchiveImageLimit
+                : Math.Clamp((today - _images[0].CreatedOn.Date).Days, 0, IBingDownloaderService.ArchiveImageLimit);
             UpdateRefreshStatus(_images.Count == 0 ? "Getting your first wallpapers…" : "Checking wallpapers…");
         });
 
@@ -243,9 +242,12 @@ public class MainViewModel : BaseViewModel
                 return;
             }
 
-            var completed = await Task.Run(() => DownloadImagesAsync(today, days, cancellationToken), cancellationToken);
-            FinishRefresh(completed ? $"Last checked at {DateTime.Now:t}" : "The date changed. Retry to check again.",
-                canRetry: !completed, succeeded: completed);
+            if (imageCount > 0)
+            {
+                await Task.Run(() => DownloadImagesAsync(imageCount, cancellationToken), cancellationToken);
+            }
+
+            FinishRefresh($"Last checked at {DateTime.Now:t}", succeeded: true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -281,27 +283,15 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private async Task<bool> DownloadImagesAsync(DateTime today, int days, CancellationToken cancellationToken)
+    private async Task DownloadImagesAsync(int imageCount, CancellationToken cancellationToken)
     {
         List<ImageInfo> downloaded = [];
         try
         {
-            for (var index = days - 1; index >= 0; index--)
+            await foreach (var image in _downloader.GetBingImagesAsync(imageCount, cancellationToken))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                // The archive uses offsets. Recompute them on the next pass if the date changes.
-                if (_getToday() != today)
-                {
-                    return false;
-                }
-
-                if (await _downloader.GetBingImageAsync(index, cancellationToken) is { } image)
-                {
-                    downloaded.Add(image);
-                }
+                downloaded.Add(image);
             }
-
-            return true;
         }
         finally
         {

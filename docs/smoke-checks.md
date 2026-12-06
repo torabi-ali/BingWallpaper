@@ -22,16 +22,18 @@ and wallpaper changes.
   check that the gallery opens immediately.
 - Failed wallpaper download. Start with a fresh test database and make Bing unavailable. Wait for
   the download error in the main window, then exit from the tray menu. In today's `BingWallpaper-*.jsonl`
-  file under `Logs`, confirm that one `Error` record gives the wallpaper date, failed step, and cause.
+  file under `Logs`, confirm that one `Error` record gives the failed step and cause. If Bing supplied
+  a valid publication date before the failure, confirm that the record includes that date.
   Check for the `BingWallpaper.Wallpapers.BingDownloaderService` category and an exception. If Bing
   returned an HTTP error, check the numeric `http.response.status_code` attribute. For an installed
   run, find the log in `%LOCALAPPDATA%\BingWallpaper\Logs`. Restart the app while Bing is still
   unavailable, then restore the connection while the app runs. Check that the app retries within
   five minutes of the failed pass and the missing wallpaper appears once in the history.
-- Unavailable archive image. Start with history two days behind. Use test HTTP responses that
-  return 404 for yesterday's image and serve today's image. Check that the same refresh saves
-  today's JPEG and shows one history entry for it. Check the log for one 404 for yesterday. Let
-  another refresh run and confirm there is still one JPEG and one history entry for today.
+- Unavailable archive image. Start with history two days behind. Serve both recent entries in
+  one archive response. Return 404 for yesterday's JPEG and serve today's JPEG. Check that the
+  same refresh saves today's JPEG with Bing's publication date and shows one history entry for it.
+  Check the log for one 404 for yesterday. Let another refresh run and confirm there is still one
+  JPEG and one history entry for today.
 - Wallpaper setup. Save settings and confirm `appsettings.json` in the active app data folder
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.

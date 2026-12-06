@@ -34,9 +34,47 @@
 
 ## Open
 
-### T-033 Add a photo details link to the gallery
+### T-036 Add a preferred wallpaper resolution
 
-- **Task** — Add **Learn about this photo** to open the Bing details link for the selected wallpaper.
+- **Task** — Add **Prefer UHD** to Wallpaper setup.
+- **Completion criteria**
+  - [ ] Request `urlbase` with `_UHD.jpg`. Verify that the result decodes as a JPEG and use the
+    feed's standard `url` if the variant request or decode fails.
+  - [ ] Check the crop on a vertical display before adding a portrait option.
+  - [ ] Keep one history entry per wallpaper and preserve existing downloads.
+- **Verification** — On 6 December 2026, three photos returned 3840 × 2160 JPEGs for `_UHD.jpg`
+  and 1080 × 1920 JPEGs for `_1080x1920.jpg`. One photo also returned 720 × 1280 for
+  `_720x1280.jpg`.
+  [UHD sample][bing-uhd-sample] · [Portrait sample][bing-portrait-sample]
+- **Status** — Open
+- **Blocked by** — None
+
+### T-035 Add a wallpaper region setting
+
+- **Task** — Add **Wallpaper region** with **Use Windows region** and manual Bing edition selection.
+- **Start with** — [Windows country or region preferences][windows-region-preferences] and the
+  [Bing archive request](src/Wallpapers/BingDownloaderService.cs).
+- **Completion criteria**
+  - [ ] Keep `en-US` as the default. In **Use Windows region** mode, use the Windows country or
+    region to choose an edition. Use the preferred language when Bing offers multiple editions for
+    that country. A manual selection takes priority.
+  - [ ] Start with verified editions and allow users to check another market on demand. Check the
+    edition Bing returned. Reuse recent checks to avoid extra requests on routine refreshes.
+  - [ ] Show **Global** when Bing returns the `ROW` edition and keep the user's region preference.
+    Treat a request failure as a refresh error and keep the saved wallpapers available.
+  - [ ] Apply a manual change or a Windows region change in automatic mode on the next refresh,
+    even if another edition already has a wallpaper for that day. Preserve history and separate
+    files for photos from different editions.
+- **Verification** — On 6 December 2026, `en-US`, `en-GB`, `de-DE`, `fr-FR`, `ja-JP`, `zh-CN`, and
+  `en-IN` returned image identifiers for their requested editions. Editions can share photos and
+  use different captions or dates. `hu-HU` and the invalid code `zz-ZZ` returned the global `ROW`
+  edition. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
+- **Status** — Open
+- **Blocked by** — None
+
+### T-033 Link to Bing results about the selected photo
+
+- **Task** — Add **Learn about this photo** to open Bing search results about the photo's subject.
 - **Start with** — [BingImageDto.cs](src/Wallpapers/BingImageDto.cs),
   [BingDownloaderService.cs](src/Wallpapers/BingDownloaderService.cs), and
   [MainViewModel.cs](src/Wallpapers/MainViewModel.cs).
@@ -46,6 +84,8 @@
   - [ ] Hide the details action when the link is missing or invalid. Keep **Open image on Bing**
     available for eligible saved photos, including photos saved before the update.
   - [ ] Verify the gallery actions with a valid link, an invalid link, and an older history row.
+- **Verification** — On 6 December 2026, U.S. and Japanese `copyrightlink` values opened Bing
+  searches for Fisherman's Bastion. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
 - **Status** — Open
 - **Blocked by** — None
 
@@ -117,6 +157,18 @@
 - **Blocked by** — None
 
 ## Blocked
+
+### T-034 Add the Bing quiz link to the gallery
+
+- **Task** — Add **Take the Bing quiz** if Bing supplies a link that opens a playable quiz.
+- **Completion criteria**
+  - [ ] Verify that Bing opens a playable quiz in the markets where the app offers this action.
+  - [ ] Show the action only for a valid HTTPS Bing quiz link. Check how older links behave.
+- **Verification** — On 6 December 2026, two U.S. `quiz` values and one Japanese `quiz` value
+  opened ordinary Bing search results in clean Edge profiles. None showed a playable quiz.
+  [Bing homepage help][bing-homepage-help]
+- **Status** — Blocked
+- **Blocked by** — A verified feed link that opens a playable Bing quiz.
 
 ### T-022 Redesign the window and tray menus and add uninstall
 
@@ -279,6 +331,16 @@
   with temporary settings and registry data.
 
 ## Done
+
+### T-037 Fetch recent Bing wallpaper metadata in one request
+
+- **Result** — The downloader reads up to eight entries from one JSON archive request. It uses
+  Bing's publication dates and gives a new image its own file when an older history entry already
+  uses the date-based filename.
+- **Verification** — The solution built and all 107 tests passed, including retries, missing older
+  JPEGs, and file preservation. A live check saved eight JPEGs from one archive request and added
+  zero duplicates on repeat. All eight live JSON URLs matched the XML URLs. A separate U.S. request
+  for nine entries returned eight, each with a `startdate`. [U.S. feed][bing-us-feed]
 
 ### T-030 Free gallery space after a successful refresh
 
@@ -481,5 +543,11 @@
 [official-bing-wallpaper]: https://www.microsoft.com/en-us/download/details.aspx?id=101202
 [windows-runtime-license]: https://github.com/dotnet/core/blob/main/license-information-windows.md
 [bing-services-agreement]: https://www.microsoft.com/en-us/servicesagreement
+[bing-homepage-help]: https://support.microsoft.com/en-us/bing/explore-the-homepage
+[bing-us-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=en-US&n=8
+[bing-japan-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=ja-JP&n=1
+[bing-uhd-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_UHD.jpg
+[bing-portrait-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_1080x1920.jpg
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
 [wpf-trimming]: https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities#wpf
+[windows-region-preferences]: https://learn.microsoft.com/en-us/globalization/locale/user-preferences

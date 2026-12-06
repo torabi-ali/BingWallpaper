@@ -1,29 +1,26 @@
-using System.Xml.Serialization;
+using System.Text.Json.Serialization;
 
 namespace BingWallpaper.Wallpapers;
 
-[XmlRoot(ElementName = "image")]
 public record BingImageDto
 {
-    [XmlElement(ElementName = "url")]
+    [JsonPropertyName("startdate")]
+    public string? StartDate { get; set; }
+
     public string? Url { get; set; }
 
-    [XmlElement(ElementName = "urlBase")]
+    [JsonPropertyName("urlbase")]
     public string? UrlBase { get; set; }
 
-    [XmlElement(ElementName = "copyright")]
     public string? Copyright { get; set; }
 
-    [XmlElement(ElementName = "copyrightlink")]
+    [JsonPropertyName("copyrightlink")]
     public string? CopyrightLink { get; set; }
 
-    [XmlElement(ElementName = "headline")]
-    public string? Headline { get; set; }
+    public string? Title { get; set; }
 }
 
-[XmlRoot(ElementName = "images")]
 public record BingImagesDto
 {
-    [XmlElement(ElementName = "image")]
-    public BingImageDto? Image { get; set; }
+    public BingImageDto?[]? Images { get; set; }
 }

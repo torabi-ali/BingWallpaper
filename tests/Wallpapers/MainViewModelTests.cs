@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
 using BingWallpaper.Wallpapers;
@@ -29,7 +30,7 @@ public class MainViewModelTests
         await viewModel.Initialization;
         viewModel.SetWallpaperCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:2" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { newest, recent, older }, viewModel.Images);
         Assert.AreSame(recent, viewModel.SelectedImage);
         Assert.AreEqual(recent.Path, wallpaper);
@@ -80,7 +81,7 @@ public class MainViewModelTests
     [STATestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task UnavailableHistoryRequestsSevenDaysAndIgnoresWallpaperCommandWithoutSelection(bool readFails)
+    public async Task UnavailableHistoryRequestsEightImagesAndIgnoresWallpaperCommandWithoutSelection(bool readFails)
     {
         var downloader = new StubDownloader([], _ => null, readFails);
         var viewModel = CreateViewModel(downloader, _ => Assert.Fail("A wallpaper was set without a selection."));
@@ -90,11 +91,7 @@ public class MainViewModelTests
         Assert.IsFalse(viewModel.OpenOnBingCommand.CanExecute(null));
         viewModel.SetWallpaperCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[]
-        {
-            "history:6", "download:6", "download:5", "download:4", "download:3",
-            "download:2", "download:1", "download:0"
-        }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:8" }, downloader.Calls);
         Assert.IsEmpty(viewModel.Images);
         Assert.IsNull(viewModel.SelectedImage);
     }
@@ -114,12 +111,12 @@ public class MainViewModelTests
     [STATestMethod]
     public async Task InitializationStopsAfterDownloadFailureAndSelectsWallpaperAlreadyDownloaded()
     {
-        var downloaded = CreateImage(DateTime.Today.AddDays(-6), "downloaded.jpg");
-        var downloader = new StubDownloader([], index => index == 6 ? downloaded : throw new IOException("Offline."));
+        var downloaded = CreateImage(DateTime.Today.AddDays(-7), "downloaded.jpg");
+        var downloader = new StubDownloader([], index => index == 7 ? downloaded : throw new IOException("Offline."));
         var viewModel = CreateViewModel(downloader, _ => { });
         await viewModel.Initialization;
 
-        CollectionAssert.AreEqual(new[] { "history:6", "download:6", "download:5" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:8" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { downloaded }, viewModel.Images);
         Assert.AreSame(downloaded, viewModel.SelectedImage);
     }
@@ -173,7 +170,7 @@ public class MainViewModelTests
         await viewModel.RefreshAsync();
         StringAssert.StartsWith(viewModel.RefreshStatus, "Last checked at ");
         Assert.IsNull(viewModel.GalleryRefreshStatus);
-        CollectionAssert.AreEqual(new[] { "history:6", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:1" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
         Assert.AreSame(previous, viewModel.SelectedImage);
         CollectionAssert.AreEqual(new[] { GalleryFeedback.Refresh }, announcements);
@@ -205,7 +202,7 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
 
         await viewModel.RefreshAsync();
-        CollectionAssert.AreEqual(new[] { "history:6", "download:0", "download:0" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:1" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
     }
 
@@ -301,10 +298,17 @@ public class MainViewModelTests
                 : Task.FromResult(history);
         }
 
-        public Task<ImageInfo?> GetBingImageAsync(int index, CancellationToken cancellationToken = default)
+        public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(int count,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            Calls.Add($"download:{index}");
-            return download(index, cancellationToken);
+            Calls.Add($"download:{count}");
+            for (var index = count - 1; index >= 0; index--)
+            {
+                if (await download(index, cancellationToken) is { } image)
+                {
+                    yield return image;
+                }
+            }
         }
     }
 }
