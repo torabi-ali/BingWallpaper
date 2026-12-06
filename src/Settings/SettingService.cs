@@ -7,7 +7,8 @@ using Microsoft.Extensions.Configuration;
 
 namespace BingWallpaper.Settings;
 
-public class SettingService(ApplicationDbContext dbContext, string userSettingsPath) : ISettingService
+public class SettingService(ApplicationDbContext dbContext, string userSettingsPath, bool isDevelopment = false)
+    : ISettingService
 {
     private const string SettingsSection = nameof(ApplicationSettings);
 
@@ -27,9 +28,15 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         }
 
         using var configuration = new ConfigurationManager();
-        using var defaults = typeof(SettingService).Assembly.GetManifestResourceStream("appsettings.json")
-            ?? throw new InvalidOperationException("The embedded appsettings.json resource is missing.");
-        configuration.AddJsonStream(defaults).AddJsonFile(userSettingsPath, optional: true);
+        using var defaults = OpenDefaults("appsettings.json");
+        using var developmentDefaults = isDevelopment ? OpenDefaults("appsettings.Development.json") : null;
+        configuration.AddJsonStream(defaults);
+        if (developmentDefaults is not null)
+        {
+            configuration.AddJsonStream(developmentDefaults);
+        }
+
+        configuration.AddJsonFile(userSettingsPath, optional: true);
 
         var section = configuration.GetRequiredSection(SettingsSection);
         var settings = new ApplicationSettings
@@ -43,6 +50,9 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
         return settings;
     }
+
+    private static Stream OpenDefaults(string name) => typeof(SettingService).Assembly.GetManifestResourceStream(name)
+        ?? throw new InvalidOperationException($"The embedded {name} resource is missing.");
 
     public void SaveData(ApplicationSettings applicationSettings)
     {

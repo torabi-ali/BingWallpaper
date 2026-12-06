@@ -112,7 +112,7 @@ public partial class App : Application
         var path = ServiceProvider.GetRequiredService<ApplicationSettings>().BasePath;
         if (!Directory.Exists(path))
         {
-            MessageBox.Show($"The wallpapers folder is unavailable.\n\n{path}", "BingWallpaper",
+            MessageBox.Show($"The wallpapers folder is unavailable.\n\n{path}", WindowsInstallation.DisplayName,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -123,7 +123,8 @@ public partial class App : Application
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show($"Could not open the wallpapers folder.\n\n{path}\n\n{ex.Message}", "BingWallpaper",
+            MessageBox.Show($"Could not open the wallpapers folder.\n\n{path}\n\n{ex.Message}",
+                WindowsInstallation.DisplayName,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

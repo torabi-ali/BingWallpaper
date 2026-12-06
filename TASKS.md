@@ -233,6 +233,17 @@
 
 ## Done
 
+### T-027 Limit each build to one instance per account
+
+- **Result** — Each Windows account can run one installed app and one source build at the same
+  time. Duplicate launches exit quietly. BingWallpaper Dev has its own settings, history, logs,
+  and default wallpaper folder. The installed app manages Windows sign-in startup.
+- **Verification** — Debug and Release built with zero warnings and all 98 tests passed in each
+  configuration. Windows x64 single-file publish succeeded. An off-screen check with isolated
+  data and simulated registration exercised first install, side-by-side startup, duplicate
+  launches, settings save and reload, quiet sign-in, and an update restart while Dev stayed open.
+  The check used one Windows account and did not interact with its physical taskbar.
+
 ### T-026 Move the app menu to the tray and keep the photo caption visible
 
 - **Result** — The system tray owns the app menu. The gallery keeps its photo actions and

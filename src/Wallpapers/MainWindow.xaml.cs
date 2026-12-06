@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using BingWallpaper.Infrastructure.Windows;
 
 namespace BingWallpaper.Wallpapers;
 
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
         };
         _selectedFileTimer.Tick += (_, _) => (DataContext as MainViewModel)?.CheckSelectedFile();
         InitializeComponent();
+        Title = WindowsInstallation.DisplayName;
     }
 
     private void GallerySizeChanged(object sender, SizeChangedEventArgs e)

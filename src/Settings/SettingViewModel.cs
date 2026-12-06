@@ -1,6 +1,7 @@
 using System.Security;
 using System.Text.Json;
 using System.Windows;
+using BingWallpaper.Infrastructure.Windows;
 using BingWallpaper.Presentation;
 
 namespace BingWallpaper.Settings;
@@ -24,7 +25,8 @@ public class SettingViewModel : BaseViewModel
             App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
             App.ServiceProvider.GetRequiredService<ILogger<SettingViewModel>>(),
             settings => settings.ApplyStartup(),
-            message => MessageBox.Show(message, "BingWallpaper settings", MessageBoxButton.OK, MessageBoxImage.Error))
+            message => MessageBox.Show(message, $"{WindowsInstallation.DisplayName} settings",
+                MessageBoxButton.OK, MessageBoxImage.Error))
     { }
 
     internal SettingViewModel(ISettingService settingService, ApplicationSettings savedSettings,

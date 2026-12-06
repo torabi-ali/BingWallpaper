@@ -4,12 +4,21 @@ Run the [automated tests](development.md#automated-tests), then build and run th
 the [development guide](development.md). Use a test Windows profile to isolate startup registry
 and wallpaper changes.
 
-- First launch. Confirm the app creates a database next to the executable, downloads images to the configured folder, and shows the images in the main window.
-- Windows sign-in. Enable startup in Settings. Sign out and sign in with a wallpaper due.
+- First launch. Run from source. Confirm that the gallery and tray show **BingWallpaper Dev**,
+  the app creates `%LOCALAPPDATA%\BingWallpaper.Dev\BingWallpaper.db`, and the default wallpaper
+  folder is `%USERPROFILE%\Pictures\BingWallpaper Dev`.
+- Repeat launch. Keep the source build in the tray and start it again. Check that the second
+  process exits quietly, one tray icon remains, and that icon reopens the existing gallery.
+  Exit from the tray and launch again. Check that history loads without duplicate entries.
+- Side by side. Keep the installed app running and launch from source. Verify one gallery and
+  tray icon for each app. Launch the installed app again from Start and check that its second
+  process exits quietly. Save a folder change in Dev and verify that settings, history, and logs
+  use the development profile. Check that the installed app's sign-in entry and settings keep
+  their prior values. Confirm that Dev Settings offers only the wallpaper folder.
+- Windows sign-in. Enable startup in the installed app's Settings. Sign out and sign in with a wallpaper due.
   Check that the tray icon appears, the gallery stays hidden, and the JPEG downloads.
   Click the tray icon to open the gallery. Exit from the tray, then launch from Start and
   check that the gallery opens immediately.
-- Repeat launch. Confirm existing images are visible and the app does not add duplicate entries. When changing downloads or retries, also check an interrupted or failed download.
 - Failed wallpaper download. Start with a fresh test database and make Bing unavailable. Wait for
   the download error in the main window, then exit from the tray menu. In today's `BingWallpaper-*.jsonl`
   file under `Logs`, confirm that one `Error` record gives the wallpaper date, failed step, and cause.
@@ -22,7 +31,7 @@ and wallpaper changes.
   return 404 for yesterday's image and serve today's image. Check that the same refresh saves
   today's JPEG and shows one history entry for it. Check the log for one 404 for yesterday. Let
   another refresh run and confirm there is still one JPEG and one history entry for today.
-- Settings and UI. Save settings and confirm `%LOCALAPPDATA%\BingWallpaper\appsettings.json`
+- Settings and UI. Save settings and confirm `appsettings.json` in the active app data folder
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
 - Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
@@ -30,7 +39,7 @@ and wallpaper changes.
   `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each
   failure, check that Settings shows an error, stays open with the edits, and keeps the file and
   active settings intact. Close the stream and save again. Check that the edits take effect,
-  including the Windows startup choice, and that Settings closes.
+  including the Windows startup choice for the installed app, and that Settings closes.
 - Unavailable wallpaper folder. In a test profile with a wallpaper due for download, close the
   app and set `ApplicationSettings.BasePath` in `appsettings.json` to a folder on a disconnected
   drive or to the path of an existing file. Start the app. Check that the main window opens and
@@ -40,9 +49,10 @@ and wallpaper changes.
   appears in that folder and the main window shows one history entry for it. Repeat the startup
   check with the unavailable path. Check that saved photos and the tray **Settings** command
   remain available.
-- Database upgrade. In a test profile without a per-user settings file, place a copy of an existing
-  `BingWallpaper.db` beside the executable. Verify the app imports the saved settings into JSON
-  and preserves image history. Save a different value and restart to verify the app uses the JSON value.
+- Database upgrade. In a development test profile without a settings file, place a copy of an
+  existing `BingWallpaper.db` in `%LOCALAPPDATA%\BingWallpaper.Dev`. Use a database with a test
+  wallpaper folder. Verify the app imports the saved settings into JSON and preserves image
+  history. Save a different value and restart to verify the app uses the JSON value.
 
 ## Photo library
 

@@ -17,16 +17,16 @@
         </ResourceDictionary>
     </Window.Resources>
     <Grid Margin="20">
-        <Grid>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="35" Margin="0,0,0,0">
+        <StackPanel VerticalAlignment="Top">
+            <StackPanel x:Name="StartupOption" Orientation="Horizontal" Height="35" Margin="0,0,0,15">
                 <Label VerticalAlignment="Center" Width="175">Run on Start up:</Label>
                 <CheckBox VerticalAlignment="Center" Width="250" IsChecked="{Binding ApplicationSettings.RunOnStartup}"></CheckBox>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="35" Margin="0,50,0,0">
+            <StackPanel Orientation="Horizontal" Height="35">
                 <Label VerticalAlignment="Center" Width="175">Base Path: </Label>
                 <TextBox VerticalAlignment="Center" Width="250" Text="{Binding ApplicationSettings.BasePath}"></TextBox>
             </StackPanel>
-        </Grid>
+        </StackPanel>
 
         <Button Command="{Binding CloseCommand}" Content="Close" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="100" />
         <Button Command="{Binding SaveCommand}" Content="Save" HorizontalAlignment="Right"

@@ -18,7 +18,7 @@ internal sealed class TrayIcon : IDisposable
         _icon = (Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null)
             ?? (Icon)SystemIcons.Application.Clone();
         _menu = new ContextMenuStrip();
-        _menu.Items.Add(Item("&Open BingWallpaper", commands.Open));
+        _menu.Items.Add(Item($"&Open {WindowsInstallation.DisplayName}", commands.Open));
         _menu.Items.Add(Item("&Hide to tray", commands.Hide));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(Item("&Refresh wallpapers", commands.Refresh));
@@ -33,13 +33,13 @@ internal sealed class TrayIcon : IDisposable
             _menu.Items.Add(manage);
         }
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(Item("E&xit BingWallpaper", commands.Exit));
+        _menu.Items.Add(Item($"E&xit {WindowsInstallation.DisplayName}", commands.Exit));
 
         _notifyIcon = new NotifyIcon
         {
             Icon = _icon,
             ContextMenuStrip = _menu,
-            Text = $"BingWallpaper · {commands.Status}"
+            Text = $"{WindowsInstallation.DisplayName} · {commands.Status}"
         };
         commands.PropertyChanged += UpdateTooltip;
         _notifyIcon.MouseClick += (_, args) =>
@@ -58,7 +58,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (args.PropertyName == nameof(AppMenuCommands.Status))
         {
-            _notifyIcon.Text = $"BingWallpaper · {_commands.Status}";
+            _notifyIcon.Text = $"{WindowsInstallation.DisplayName} · {_commands.Status}";
         }
     }
 

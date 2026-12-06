@@ -17,10 +17,21 @@ dotnet run --project .\src\BingWallpaper.csproj
 applies SQLite migrations, and loads and applies settings. It then loads `App.xaml` and starts
 the WPF message loop. `App.xaml.cs` manages the windows and system tray.
 
-When you run from source, the app stores `BingWallpaper.db` and `Logs` next to the executable. An installed app keeps
-these files in `%LOCALAPPDATA%\BingWallpaper`. The app applies SQLite migrations at startup. The default image directory
-is `%USERPROFILE%\Pictures\BingWallpaper`. Starting the app can download images and update the current user's startup
-registry entry. See the [manual smoke checks](smoke-checks.md) for what to verify on Windows.
+Source builds run as **BingWallpaper Dev** in both Debug and Release. The published single-file
+installer installs **BingWallpaper**. Each Windows account can run one instance of each app at the
+same time. A duplicate launch exits quietly. Use the existing tray icon to reopen its gallery.
+
+| App | Settings, database, and logs | Default wallpaper folder |
+| --- | --- | --- |
+| BingWallpaper | `%LOCALAPPDATA%\BingWallpaper` | `%USERPROFILE%\Pictures\BingWallpaper` |
+| BingWallpaper Dev | `%LOCALAPPDATA%\BingWallpaper.Dev` | `%USERPROFILE%\Pictures\BingWallpaper Dev` |
+
+Development starts with its own settings and history. Earlier source builds stored history beside
+the executable and used the installed app's settings. Those files stay in their original locations.
+Only the installed app offers Windows sign-in startup. Launch the installed app once to apply its
+saved sign-in choice if an older source build changed the registration. Use a test Windows profile
+when testing installation, sign-in, or changes to the desktop wallpaper. See the
+[manual smoke checks](smoke-checks.md).
 
 ## Automated tests
 
@@ -58,10 +69,11 @@ put its directory first on `PATH` before starting VS Code.
 
 ## Application settings
 
-`src/appsettings.json` supplies defaults in the `ApplicationSettings` section. The build embeds these
-defaults in the app. The Settings window saves changes to
-`%LOCALAPPDATA%\BingWallpaper\appsettings.json`. Values in that file override the defaults. Restart
-the app after editing the file by hand. The app expands Windows environment variables in `BasePath`.
+`src/appsettings.json` supplies defaults in the `ApplicationSettings` section.
+`src/appsettings.Development.json` overrides specific defaults for the source build. The build
+embeds both files. Settings saves changes to `appsettings.json` in the active app data folder.
+Values in that file override the defaults. Restart the app after editing the file by hand.
+The app expands Windows environment variables in `BasePath`.
 
 Save updates the known settings and preserves other JSON keys and sections. Save reports an error
 if the wallpaper folder is unavailable or the app cannot read or replace the file. The Settings

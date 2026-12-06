@@ -17,6 +17,42 @@ public class WindowsInstallationTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
+    public void InstanceLockAllowsOneAppInEachProfileAndCanBeReopened()
+    {
+        var releaseProfile = _workspace.GetPath("BingWallpaper");
+        var devProfile = _workspace.GetPath("BingWallpaper.Dev");
+
+        using (var release = WindowsInstallation.TryAcquireLock(releaseProfile))
+        using (var dev = WindowsInstallation.TryAcquireLock(devProfile))
+        {
+            Assert.IsNotNull(release);
+            Assert.IsNotNull(dev);
+            using var duplicateRelease = WindowsInstallation.TryAcquireLock(releaseProfile);
+            using var duplicateDev = WindowsInstallation.TryAcquireLock(devProfile);
+            Assert.IsNull(duplicateRelease);
+            Assert.IsNull(duplicateDev);
+        }
+
+        using var reopened = WindowsInstallation.TryAcquireLock(releaseProfile);
+        Assert.IsNotNull(reopened);
+    }
+
+    [TestMethod]
+    public async Task StartingAppCanWaitForInstallerToReleaseTheLock()
+    {
+        var profile = _workspace.DirectoryPath;
+        using var installer = WindowsInstallation.TryAcquireLock(profile);
+        Assert.IsNotNull(installer);
+
+        var startup = Task.Run(() => WindowsInstallation.TryAcquireLock(profile, TimeSpan.FromSeconds(5)));
+        await Task.Delay(TimeSpan.FromMilliseconds(250));
+        installer.Dispose();
+
+        using var app = await startup;
+        Assert.IsNotNull(app);
+    }
+
+    [TestMethod]
     public void LateUninstallHelperAbandonsExpiredRequest()
     {
         Assert.IsFalse(WindowsInstallation.ConfirmUninstallHandoff(Guid.NewGuid().ToString("N")));

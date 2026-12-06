@@ -37,6 +37,24 @@ public class SettingServiceTests
     }
 
     [TestMethod]
+    public void DevelopmentUsesSeparateDefaultsAndHonorsUserOverrides()
+    {
+        using var dbContext = _workspace.CreateDbContext();
+        dbContext.Database.Migrate();
+        var service = new SettingService(dbContext, SettingsPath, isDevelopment: true);
+
+        var defaults = service.LoadData();
+        Assert.IsFalse(defaults.RunOnStartup);
+        Assert.AreEqual(10, defaults.InitialLoadingImageCount);
+        Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\BingWallpaper Dev"),
+            defaults.BasePath);
+
+        defaults.BasePath = _workspace.GetPath("TestWallpapers");
+        service.SaveData(defaults);
+        Assert.AreEqual(defaults, service.LoadData());
+    }
+
+    [TestMethod]
     public void SaveDataPreservesOverridesAfterReload()
     {
         using var dbContext = _workspace.CreateDbContext();

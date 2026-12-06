@@ -27,7 +27,9 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "BingWallpaper installation", MessageBoxButton.OK, MessageBoxImage.Error);
+            var title = WindowsInstallation.IsDevelopment
+                ? WindowsInstallation.DisplayName : "BingWallpaper installation";
+            MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
 
@@ -94,7 +96,7 @@ internal static class Program
 
         var userSettingsPath = Path.Combine(WindowsInstallation.DataDirectory, "appsettings.json");
         services.AddSingleton<ISettingService>(provider => new SettingService(
-            provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath));
+            provider.GetRequiredService<ApplicationDbContext>(), userSettingsPath, WindowsInstallation.IsDevelopment));
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
@@ -108,15 +110,13 @@ internal static class Program
 
     private static Logger CreateFileLogger()
     {
-        var baseDirectory = WindowsInstallation.IsInstalled
-            ? WindowsInstallation.DataDirectory : AppContext.BaseDirectory;
-        var logPath = Path.Combine(baseDirectory, "Logs", "BingWallpaper-.jsonl");
+        var logPath = Path.Combine(WindowsInstallation.DataDirectory, "Logs", "BingWallpaper-.jsonl");
         var assemblyVersion = typeof(Program).Assembly.GetName().Version
             ?? throw new InvalidOperationException("The application assembly has no version.");
 
         return new LoggerConfiguration()
             .MinimumLevel.Warning()
-            .Enrich.WithProperty("service.name", nameof(BingWallpaper))
+            .Enrich.WithProperty("service.name", WindowsInstallation.DisplayName)
             .Enrich.WithProperty("service.version", assemblyVersion.ToString(3))
             .WriteTo.File(new JsonFormatter(renderMessage: true), logPath, rollingInterval: RollingInterval.Day,
                 shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
