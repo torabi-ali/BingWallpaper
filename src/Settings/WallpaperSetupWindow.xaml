@@ -42,6 +42,12 @@
             <TextBlock Text="New wallpapers are saved here. Older wallpapers stay in their original folders."
                        TextWrapping="Wrap" Margin="0,4,0,0" />
 
+            <CheckBox Content="Prefer _UHD" Margin="0,16,0,0"
+                      AutomationProperties.Name="Prefer UHD"
+                      IsChecked="{Binding PreferUhd, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="Try to download new wallpapers in 4K."
+                       TextWrapping="Wrap" Margin="0,4,0,0" />
+
             <Separator Margin="0,16" />
             <TextBlock Text="Windows slideshow" FontWeight="SemiBold" />
             <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."

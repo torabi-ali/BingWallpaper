@@ -75,6 +75,11 @@ embeds both files. Wallpaper setup saves changes to `appsettings.json` in the ac
 Values in that file override the defaults. Restart the app after editing the file by hand.
 The app expands Windows environment variables in `BasePath`.
 
+`PreferUhd` defaults to `true`. When it is `true`, the downloader uses the feed's `urlbase` to
+request the UHD JPEG first. It uses the standard `url` if the UHD request or JPEG decode fails.
+The standard URL identifies the wallpaper in history at either resolution. The preference
+applies to new downloads.
+
 Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
 It preserves other JSON keys and sections. An unavailable folder or a settings file error keeps
 the draft open and the active settings in use. If Windows rejects the startup choice after the

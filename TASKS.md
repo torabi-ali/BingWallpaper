@@ -34,21 +34,6 @@
 
 ## Open
 
-### T-036 Add a preferred wallpaper resolution
-
-- **Task** — Add **Prefer UHD** to Wallpaper setup.
-- **Completion criteria**
-  - [ ] Request `urlbase` with `_UHD.jpg`. Verify that the result decodes as a JPEG and use the
-    feed's standard `url` if the variant request or decode fails.
-  - [ ] Check the crop on a vertical display before adding a portrait option.
-  - [ ] Keep one history entry per wallpaper and preserve existing downloads.
-- **Verification** — On 6 December 2026, three photos returned 3840 × 2160 JPEGs for `_UHD.jpg`
-  and 1080 × 1920 JPEGs for `_1080x1920.jpg`. One photo also returned 720 × 1280 for
-  `_720x1280.jpg`.
-  [UHD sample][bing-uhd-sample] · [Portrait sample][bing-portrait-sample]
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-035 Add a wallpaper region setting
 
 - **Task** — Add **Wallpaper region** with **Use Windows region** and manual Bing edition selection.
@@ -157,6 +142,26 @@
 - **Blocked by** — None
 
 ## Blocked
+
+### T-036 Add a preferred wallpaper resolution
+
+- **Task** — Add **Prefer UHD** to Wallpaper setup. The setting is on by default and applies
+  to new downloads.
+- **Completion criteria**
+  - [x] Request `urlbase` with `_UHD.jpg`. Verify that the result decodes as a JPEG and use the
+    feed's standard `url` if the variant request or decode fails.
+  - [ ] Check the crop on a vertical display before adding a portrait option.
+  - [x] Keep one history entry per wallpaper and preserve existing downloads.
+- **Verification** — The solution built and all 117 tests passed. An off-screen WPF check verified
+  the checkbox name, selected default, and saved opt-out. A replay of Bing responses from 6 December
+  2026 saved three 3840 × 2160 JPEGs and added zero duplicates after the preference changed.
+  A centered 9:16 fill crop kept about 32% of each landscape image's width. Bing's 1080 × 1920
+  versions used different framing for two of the three photos. The earlier sample check also
+  found one 720 × 1280 JPEG.
+  [UHD sample][bing-uhd-sample] · [Portrait sample][bing-portrait-sample]
+- **Status** — Blocked
+- **Blocked by** — A vertical Windows display for the crop check in the
+  [smoke checks](docs/smoke-checks.md#wallpaper-setup-and-slideshow).
 
 ### T-034 Add the Bing quiz link to the gallery
 

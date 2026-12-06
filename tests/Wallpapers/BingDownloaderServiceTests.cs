@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -15,6 +17,8 @@ namespace BingWallpaper.Tests.Wallpapers;
 public class BingDownloaderServiceTests
 {
     private const string ImageUrl = "/th?id=OHR.TestWallpaper";
+    private const string UrlBase = "/th?id=OHR.TestWallpaperBase";
+    private const string UhdUrl = UrlBase + "_UHD.jpg";
     private static readonly DateTime PublicationDate = new(2026, 1, 8);
     private static readonly byte[] ImageBytes = [0xff, 0xd8, 0xff, 0xd9];
     private readonly TestWorkspace _workspace = new();
@@ -66,6 +70,137 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(image.Path));
         Assert.AreEqual(image.Id, (await db.Images.AsNoTracking().SingleAsync()).Id);
         Assert.IsNull(duplicate);
+        Assert.IsEmpty(_logger.Errors);
+    }
+
+    [TestMethod]
+    public async Task DefaultPreferenceSavesTheUhdJpegAndKeepsItWhenThePreferenceChanges()
+    {
+        using var db = CreateDatabase();
+        var uhdBytes = EncodeImage(new JpegBitmapEncoder());
+        var imageRequests = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                return ArchiveResponse(urlBase: UrlBase);
+            }
+
+            var path = request.RequestUri.PathAndQuery;
+            imageRequests.Add(path);
+            Assert.AreEqual(UhdUrl, path);
+            return ImageResponse(uhdBytes);
+        });
+        var settings = new ApplicationSettings { BasePath = WallpaperDirectory };
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+
+        var saved = await DownloadSingleAsync(service);
+        settings.PreferUhd = false;
+        var duplicate = await DownloadSingleAsync(service);
+
+        Assert.IsNotNull(saved);
+        Assert.IsNull(duplicate);
+        Assert.AreEqual(ImageUrl, (await db.Images.AsNoTracking().SingleAsync()).Url);
+        CollectionAssert.AreEqual(new[] { UhdUrl }, imageRequests);
+        CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
+        CollectionAssert.AreEqual(uhdBytes, File.ReadAllBytes(saved.Path));
+        Assert.IsEmpty(_logger.Errors);
+    }
+
+    [TestMethod]
+    [DataRow("404")]
+    [DataRow("timeout")]
+    [DataRow("empty")]
+    [DataRow("corrupt JPEG")]
+    [DataRow("PNG")]
+    public async Task UnusableUhdFallsBackToTheStandardUrl(string failure)
+    {
+        using var db = CreateDatabase();
+        var imageRequests = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                return ArchiveResponse(urlBase: UrlBase);
+            }
+
+            var path = request.RequestUri.PathAndQuery;
+            imageRequests.Add(path);
+            if (path == ImageUrl)
+            {
+                return ImageResponse();
+            }
+
+            Assert.AreEqual(UhdUrl, path);
+            return failure switch
+            {
+                "404" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "timeout" => throw new TaskCanceledException("The UHD request timed out."),
+                "empty" => ImageResponse([]),
+                "corrupt JPEG" => ImageResponse(),
+                "PNG" => ImageResponse(EncodeImage(new PngBitmapEncoder())),
+                _ => throw new AssertFailedException($"Unexpected UHD failure: {failure}")
+            };
+        });
+        var service = CreateService(db, handler, preferUhd: true);
+
+        var saved = await DownloadSingleAsync(service);
+        var duplicate = await DownloadSingleAsync(service);
+
+        Assert.IsNotNull(saved);
+        Assert.IsNull(duplicate);
+        Assert.AreEqual(ImageUrl, (await db.Images.AsNoTracking().SingleAsync()).Url);
+        CollectionAssert.AreEqual(new[] { UhdUrl, ImageUrl }, imageRequests);
+        CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
+        CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
+        Assert.IsEmpty(_logger.Errors);
+    }
+
+    [TestMethod]
+    [DataRow(false, UrlBase)]
+    [DataRow(true, null)]
+    public async Task DisabledUhdOrMissingUrlBaseRequestsOnlyTheStandardImage(bool preferUhd, string? urlBase)
+    {
+        using var db = CreateDatabase();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                return ArchiveResponse(urlBase: urlBase);
+            }
+
+            Assert.AreEqual(ImageUrl, request.RequestUri.PathAndQuery);
+            return ImageResponse();
+        });
+
+        Assert.IsNotNull(await DownloadSingleAsync(CreateService(db, handler, preferUhd)));
+        Assert.AreEqual(1, await db.Images.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task CancelingUhdStopsBeforeFallbackAndLeavesNoFileOrHistory()
+    {
+        using var db = CreateDatabase();
+        using var cancellation = new CancellationTokenSource();
+        using var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                return ArchiveResponse(urlBase: UrlBase);
+            }
+
+            Assert.AreEqual(UhdUrl, request.RequestUri.PathAndQuery);
+            await cancellation.CancelAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new AssertFailedException("The UHD request was not canceled.");
+        });
+        var service = CreateService(db, handler, preferUhd: true);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            service.GetBingImagesAsync(1, cancellation.Token).SingleOrDefaultAsync().AsTask());
+
+        Assert.AreEqual(0, await db.Images.CountAsync());
+        Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
         Assert.IsEmpty(_logger.Errors);
     }
 
@@ -536,8 +671,10 @@ public class BingDownloaderServiceTests
         return db;
     }
 
-    private BingDownloaderService CreateService(ApplicationDbContext db, HttpMessageHandler handler) =>
-        new(db, new ApplicationSettings { BasePath = WallpaperDirectory }, new StubHttpClientFactory(handler), _logger);
+    private BingDownloaderService CreateService(ApplicationDbContext db, HttpMessageHandler handler,
+        bool preferUhd = true) =>
+        new(db, new ApplicationSettings { BasePath = WallpaperDirectory, PreferUhd = preferUhd },
+            new StubHttpClientFactory(handler), _logger);
 
     private static HttpResponseMessage RespondToDownload(HttpRequestMessage request) =>
         request.RequestUri!.AbsolutePath == "/th" ? ImageResponse() : ArchiveResponse();
@@ -545,24 +682,41 @@ public class BingDownloaderServiceTests
     private static async Task<ImageInfo?> DownloadSingleAsync(BingDownloaderService service) =>
         await service.GetBingImagesAsync(1).SingleOrDefaultAsync();
 
-    private static HttpResponseMessage ArchiveResponse(string imageUrl = ImageUrl, DateTime? publishedOn = null) =>
-        ArchiveResponse((imageUrl, publishedOn ?? PublicationDate));
+    private static HttpResponseMessage ArchiveResponse(string imageUrl = ImageUrl, DateTime? publishedOn = null,
+        string? urlBase = null) => ArchiveResponse([(imageUrl, publishedOn ?? PublicationDate)], urlBase);
 
-    private static HttpResponseMessage ArchiveResponse(params (string Url, DateTime PublishedOn)[] images) => new()
+    private static HttpResponseMessage ArchiveResponse(params (string Url, DateTime PublishedOn)[] images) =>
+        ArchiveResponse(images, null);
+
+    private static HttpResponseMessage ArchiveResponse((string Url, DateTime PublishedOn)[] images, string? urlBase)
     {
-        Content = JsonContent.Create(new
+        return new HttpResponseMessage
         {
-            images = images.Select(image => new
+            Content = JsonContent.Create(new
             {
-                image.Url,
-                startdate = image.PublishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
-                title = "A wallpaper",
-                copyright = "Test copyright"
+                images = images.Select(image => new
+                {
+                    image.Url,
+                    urlbase = urlBase,
+                    startdate = image.PublishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+                    title = "A wallpaper",
+                    copyright = "Test copyright"
+                })
             })
-        })
-    };
+        };
+    }
 
-    private static HttpResponseMessage ImageResponse() => new() { Content = new ByteArrayContent(ImageBytes) };
+    private static HttpResponseMessage ImageResponse(byte[]? bytes = null) =>
+        new() { Content = new ByteArrayContent(bytes ?? ImageBytes) };
+
+    private static byte[] EncodeImage(BitmapEncoder encoder)
+    {
+        var bitmap = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Gray8, null, new byte[] { 0, 255 }, 2);
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
 
     private static ImageInfo SavedImage(int day) => new()
     {

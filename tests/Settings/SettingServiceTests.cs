@@ -30,6 +30,7 @@ public class SettingServiceTests
         Assert.AreEqual(new ApplicationSettings
         {
             RunOnStartup = true,
+            PreferUhd = true,
             InitialLoadingImageCount = 10,
             BasePath = Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\BingWallpaper")
         }, settings);
@@ -45,6 +46,7 @@ public class SettingServiceTests
 
         var defaults = service.LoadData();
         Assert.IsFalse(defaults.RunOnStartup);
+        Assert.IsTrue(defaults.PreferUhd);
         Assert.AreEqual(10, defaults.InitialLoadingImageCount);
         Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\BingWallpaper Dev"),
             defaults.BasePath);
@@ -62,6 +64,7 @@ public class SettingServiceTests
         var overrides = new ApplicationSettings
         {
             RunOnStartup = false,
+            PreferUhd = false,
             InitialLoadingImageCount = 4,
             BasePath = _workspace.GetPath("SavedWallpapers")
         };
@@ -137,22 +140,30 @@ public class SettingServiceTests
         var settings = new SettingService(dbContext, SettingsPath).LoadData();
 
         Assert.IsFalse(settings.RunOnStartup);
+        Assert.IsTrue(settings.PreferUhd);
         Assert.AreEqual(10, settings.InitialLoadingImageCount);
         Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Wallpapers"), settings.BasePath);
     }
 
     [TestMethod]
-    public void LoadDataUsesDefaultPageSizeWhenTheSavedJsonValueIsInvalid()
+    public void LoadDataUsesDefaultsWhenTheSavedPageSizeAndResolutionPreferenceAreInvalid()
     {
         using var dbContext = _workspace.CreateDbContext();
         const string json = """
-            { "ApplicationSettings": { "InitialLoadingImageCount": "invalid", "RunOnStartup": false } }
+            {
+                "ApplicationSettings": {
+                    "InitialLoadingImageCount": "invalid",
+                    "PreferUhd": "invalid",
+                    "RunOnStartup": false
+                }
+            }
             """;
         File.WriteAllText(SettingsPath, json);
 
         var settings = new SettingService(dbContext, SettingsPath).LoadData();
 
         Assert.AreEqual(10, settings.InitialLoadingImageCount);
+        Assert.IsTrue(settings.PreferUhd);
         Assert.IsFalse(settings.RunOnStartup);
         Assert.AreEqual(json, File.ReadAllText(SettingsPath));
     }

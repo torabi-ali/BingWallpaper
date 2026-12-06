@@ -16,6 +16,11 @@ By default, the app saves photos to `Pictures\BingWallpaper` in your user folder
 folder in **Wallpaper setup…** from the system tray. To open the app after you exit, search for
 **BingWallpaper** in the Start menu.
 
+The app downloads new wallpapers in UHD by default. If Bing's UHD image is unavailable or
+cannot be read, the app downloads the standard image. To use the standard image for new
+downloads, clear **Prefer UHD** in **Wallpaper setup…** and select **Save**.
+Previously saved wallpapers keep their original files.
+
 ## Update and uninstall
 
 Right-click the system tray icon and choose **Manage app > Check for app updates** to install a
