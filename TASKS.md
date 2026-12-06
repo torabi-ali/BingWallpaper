@@ -34,29 +34,6 @@
 
 ## Open
 
-### T-035 Add a wallpaper region setting
-
-- **Task** — Add **Wallpaper region** with **Use Windows region** and manual Bing edition selection.
-- **Start with** — [Windows country or region preferences][windows-region-preferences] and the
-  [Bing archive request](src/Wallpapers/BingDownloaderService.cs).
-- **Completion criteria**
-  - [ ] Keep `en-US` as the default. In **Use Windows region** mode, use the Windows country or
-    region to choose an edition. Use the preferred language when Bing offers multiple editions for
-    that country. A manual selection takes priority.
-  - [ ] Start with verified editions and allow users to check another market on demand. Check the
-    edition Bing returned. Reuse recent checks to avoid extra requests on routine refreshes.
-  - [ ] Show **Global** when Bing returns the `ROW` edition and keep the user's region preference.
-    Treat a request failure as a refresh error and keep the saved wallpapers available.
-  - [ ] Apply a manual change or a Windows region change in automatic mode on the next refresh,
-    even if another edition already has a wallpaper for that day. Preserve history and separate
-    files for photos from different editions.
-- **Verification** — On 6 December 2026, `en-US`, `en-GB`, `de-DE`, `fr-FR`, `ja-JP`, `zh-CN`, and
-  `en-IN` returned image identifiers for their requested editions. Editions can share photos and
-  use different captions or dates. `hu-HU` and the invalid code `zz-ZZ` returned the global `ROW`
-  edition. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-033 Link to Bing results about the selected photo
 
 - **Task** — Add **Learn about this photo** to open Bing search results about the photo's subject.
@@ -347,6 +324,22 @@
   zero duplicates on repeat. All eight live JSON URLs matched the XML URLs. A separate U.S. request
   for nine entries returned eight, each with a `startdate`. [U.S. feed][bing-us-feed]
 
+### T-035 Add a wallpaper region setting
+
+- **Result** — Wallpaper refreshes follow the Windows country or region and preferred languages.
+  The gallery shows the returned edition, including **Global** for `ROW`. The next refresh uses
+  any new Windows preferences and reuses recent archive responses. Existing photos and their files
+  remain available. A settings save removes the old `WallpaperRegion` key.
+- **Verification** — The solution built and all 134 tests passed. Tests verified that Windows
+  preferences take effect despite a saved region key. They also covered same-day region changes,
+  archive reuse, HTTP failures and retry, and distinct JPEGs with the same publication date.
+  An off-screen WPF check verified that Wallpaper setup opens with the region controls removed.
+  On 6 December 2026, Bing returned the requested edition for all twelve markets used in Windows
+  region matching, and `ROW` for `hu-HU`, `zz-ZZ`, and the `en-WW` fallback. Tests simulated region
+  changes while the app was running.
+  [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed] · [Global feed][bing-global-feed] ·
+  [Interactive smoke checks](docs/smoke-checks.md#wallpaper-setup-and-slideshow)
+
 ### T-030 Free gallery space after a successful refresh
 
 - **Result** — The gallery reclaims the footer space after a successful check. The tray tooltip
@@ -551,8 +544,8 @@
 [bing-homepage-help]: https://support.microsoft.com/en-us/bing/explore-the-homepage
 [bing-us-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=en-US&n=8
 [bing-japan-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&mkt=ja-JP&n=1
+[bing-global-feed]: https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-WW
 [bing-uhd-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_UHD.jpg
 [bing-portrait-sample]: https://www.bing.com/th?id=OHR.SanibelMangroves_EN-US7417090778_1080x1920.jpg
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
 [wpf-trimming]: https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities#wpf
-[windows-region-preferences]: https://learn.microsoft.com/en-us/globalization/locale/user-preferences

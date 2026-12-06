@@ -169,13 +169,13 @@ public class SettingServiceTests
     }
 
     [TestMethod]
-    public void SaveDataPreservesUnknownKeysAndSections()
+    public void SaveDataRemovesTheOldRegionAndPreservesUnknownKeysAndSections()
     {
         using var dbContext = _workspace.CreateDbContext();
         File.WriteAllText(SettingsPath, """
             {
                 // This file was edited outside the app.
-                "applicationsettings": { "basepath": "old", "FutureOption": true },
+                "applicationsettings": { "basepath": "old", "wallpaperregion": "ja-JP", "FutureOption": true },
                 "Other": { "Value": 42 },
             }
             """, Encoding.Unicode);
@@ -186,7 +186,10 @@ public class SettingServiceTests
         service.SaveData(settings);
 
         using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-        Assert.IsTrue(document.RootElement.GetProperty("applicationsettings").GetProperty("FutureOption").GetBoolean());
+        var savedSection = document.RootElement.GetProperty("applicationsettings");
+        Assert.IsFalse(savedSection.EnumerateObject()
+            .Any(property => property.Name.Equals("WallpaperRegion", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsTrue(savedSection.GetProperty("FutureOption").GetBoolean());
         Assert.AreEqual(42, document.RootElement.GetProperty("Other").GetProperty("Value").GetInt32());
         Assert.AreEqual(settings, service.LoadData());
     }

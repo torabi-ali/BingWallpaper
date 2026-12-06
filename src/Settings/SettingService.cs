@@ -83,6 +83,7 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
             ?? throw new JsonException("The ApplicationSettings section must be a JSON object.");
         section[nameof(ApplicationSettings.RunOnStartup)] = applicationSettings.RunOnStartup;
         section[nameof(ApplicationSettings.PreferUhd)] = applicationSettings.PreferUhd;
+        section.Remove("WallpaperRegion");
         section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
         section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
 

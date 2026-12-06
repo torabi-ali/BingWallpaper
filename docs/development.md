@@ -80,7 +80,15 @@ request the UHD JPEG first. It uses the standard `url` if the UHD request or JPE
 The standard URL identifies the wallpaper in history at either resolution. The preference
 applies to new downloads.
 
+Each refresh uses the Windows country or region and preferred languages to select the Bing market.
+If Windows supplies no usable country code, the app requests the Global edition. The app reads the
+returned edition from Bing's image identifiers and shows **Global** for `ROW`. Each request reads
+up to eight entries. The app reuses a recent archive until the next expected publication time.
+If the feed gives no usable publication time or the expected time has passed, it checks again
+after 15 minutes. The next refresh can retry a failed archive request.
+
 Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
+The app ignores an old `WallpaperRegion` key and removes it the next time it saves settings.
 It preserves other JSON keys and sections. An unavailable folder or a settings file error keeps
 the draft open and the active settings in use. If Windows rejects the startup choice after the
 app saves the file, the dialog reports the partial save so you can retry. **Copy path** copies
