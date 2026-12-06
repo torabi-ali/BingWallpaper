@@ -34,20 +34,25 @@
 
 ## Open
 
-### T-024 Simplify Settings and connect Windows slideshow setup
+### T-024 Add Wallpaper setup and connect Windows slideshow setup
 
-- **Task** — Implement the folder picker, slideshow handoff, accessible form, and maintenance information in
+- **Task** — Replace the Settings window with Wallpaper setup. Implement the accessible folder picker and slideshow
+  handoff, with startup recovery and maintenance follow-up in
   [Plan 3](docs/windows-ux-plan.md#plan-3--simplify-settings-slideshow-setup-and-maintenance).
-- **Start with** — `SettingWindow.xaml`, `SettingViewModel`, `SettingService`, and `ReleaseUpdates`.
+- **Start with** — `WallpaperSetupWindow.xaml`, `WallpaperSetupViewModel`, `SettingService`, and `ReleaseUpdates`.
 - **Completion criteria**
-  - [ ] All inputs expose useful names. Browse, paste, Save, and Cancel work with the keyboard. Validation keeps
-    the draft, identifies the failed field or operation, and distinguishes partial success. On startup, a user
-    with a malformed settings file can find the file, repair it, and retry.
-  - [ ] A user can copy the folder and configure a Windows slideshow. Changing the folder preserves access to
-    old files. Remove the count field once gallery paging is available and test legacy settings.
-  - [ ] Settings shows the version and installed maintenance actions. Update feedback distinguishes a current
+  - [x] Wallpaper setup opens from the tray and the gallery's folder recovery action. It offers Browse,
+    Copy path, Save, and Cancel. It validates the draft and keeps it available after a save failure.
+  - [x] The slideshow command saves edits before handing off to Windows. Changing the folder preserves
+    older file paths and the saved first-page count.
+  - [ ] Run the interactive Wallpaper setup checks for the native picker, keyboard navigation, Narrator,
+    and Windows slideshow.
+  - [ ] On startup, a user with a malformed settings file can find the file, repair it, and retry.
+  - [ ] Make the version available with installed maintenance actions. Update feedback distinguishes a current
     version, an unavailable asset, a failed check, a failed download, and a pending restart.
-- **Status** — Open
+- **Verification** — The solution built and all 103 tests passed. Off-screen WPF checks verified the folder
+  field name, validation feedback, dialog reuse, folder recovery, commands, and the Windows handoff with a test launcher.
+- **Status** — In progress
 - **Blocked by** — None
 
 ### T-025 Make sign-in, hide, and relaunch predictable
@@ -214,7 +219,7 @@
 - **Task** — Follow the Windows 11 app theme. Use its light or dark surface and text colors
   and use the Windows accent for primary actions and selection highlights.
 - **Start with** — The fixed Material Design colors in [App.xaml](src/App.xaml) and the
-  resources used by `MainWindow.xaml` and `SettingWindow.xaml`.
+  resources used by `MainWindow.xaml` and `WallpaperSetupWindow.xaml`.
 - **Completion criteria**
   - [ ] Both windows choose the correct light or dark colors when opened. Switch the Windows app
     mode and accent while both windows are open and verify the colors update without a restart.

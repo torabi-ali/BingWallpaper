@@ -19,7 +19,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Open { get; }
     public RelayCommand Refresh { get; }
     public RelayCommand OpenFolder { get; }
-    public RelayCommand Settings { get; }
+    public RelayCommand WallpaperSetup { get; }
     public RelayCommand Hide { get; }
     public RelayCommand Exit { get; }
     public RelayCommand Update { get; }
@@ -41,7 +41,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             }
         }, _ => !_exiting);
         OpenFolder = new(_ => App.OpenWallpapersFolder());
-        Settings = new(_ => App.ShowSettings());
+        WallpaperSetup = new(_ => App.ShowWallpaperSetup());
         Hide = new(_ => window.Hide(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
         Exit = new(async _ => await ExitAsync(), _ => _maintenanceStatus is null && !_exiting);
@@ -156,9 +156,9 @@ internal sealed class AppMenuCommands : BaseViewModel
 
     private bool ConfirmUninstall()
     {
-        var settings = _app.Windows.OfType<SettingWindow>().FirstOrDefault();
+        var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
         var remove = new Forms.TaskDialogButton("&Uninstall");
-        var edit = new Forms.TaskDialogButton("&Return to Settings");
+        var edit = new Forms.TaskDialogButton("&Return to Wallpaper setup");
         var cancel = Forms.TaskDialogButton.Cancel;
         var page = new Forms.TaskDialogPage
         {
@@ -169,18 +169,18 @@ internal sealed class AppMenuCommands : BaseViewModel
             DefaultButton = cancel
         };
         page.Buttons.Add(remove);
-        if (settings is not null)
+        if (setup is not null)
         {
-            page.Text += "\n\nSettings is open. Return to Settings to save any edits.";
+            page.Text += "\n\nWallpaper setup is open. Return to it to save any edits.";
             page.Buttons.Add(edit);
         }
         page.Buttons.Add(cancel);
 
-        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)settings ?? _window).Handle;
+        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)setup ?? _window).Handle;
         var choice = Forms.TaskDialog.ShowDialog(handle, page);
-        if (choice == edit && settings is not null)
+        if (choice == edit && setup is not null)
         {
-            App.ShowWindow(settings);
+            App.ShowWindow(setup);
         }
         return choice == remove;
     }

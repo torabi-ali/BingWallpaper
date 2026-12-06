@@ -102,8 +102,8 @@ internal static class Program
         services.AddSingleton<IBingDownloaderService, BingDownloaderService>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
-        services.AddTransient<SettingViewModel>();
-        services.AddTransient<SettingWindow>();
+        services.AddTransient<WallpaperSetupViewModel>();
+        services.AddTransient<WallpaperSetupWindow>();
 
         return services.BuildServiceProvider();
     }

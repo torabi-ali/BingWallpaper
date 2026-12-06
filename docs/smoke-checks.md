@@ -14,8 +14,9 @@ and wallpaper changes.
   tray icon for each app. Launch the installed app again from Start and check that its second
   process exits quietly. Save a folder change in Dev and verify that settings, history, and logs
   use the development profile. Check that the installed app's sign-in entry and settings keep
-  their prior values. Confirm that Dev Settings offers only the wallpaper folder.
-- Windows sign-in. Enable startup in the installed app's Settings. Sign out and sign in with a wallpaper due.
+  their prior values. Confirm that Dev Wallpaper setup hides the sign-in option.
+- Windows sign-in. Enable startup in Wallpaper setup in the installed app. Sign out and sign in
+  with a wallpaper due.
   Check that the tray icon appears, the gallery stays hidden, and the JPEG downloads.
   Click the tray icon to open the gallery. Exit from the tray, then launch from Start and
   check that the gallery opens immediately.
@@ -31,23 +32,23 @@ and wallpaper changes.
   return 404 for yesterday's image and serve today's image. Check that the same refresh saves
   today's JPEG and shows one history entry for it. Check the log for one 404 for yesterday. Let
   another refresh run and confirm there is still one JPEG and one history entry for today.
-- Settings and UI. Save settings and confirm `appsettings.json` in the active app data folder
+- Wallpaper setup. Save settings and confirm `appsettings.json` in the active app data folder
   contains the new values. Relaunch the app and confirm the values persist. Select an image and
   check that the preview and wallpaper command use it.
-- Settings save failures. Keep a copy of the valid file in the test profile. With Settings open,
+- Settings save failures. Keep a copy of the valid file in the test profile. With Wallpaper setup open,
   make the file invalid JSON and select **Save**. Restore the valid file, open it for reading with
   `System.IO.FileShare.Read`, and select **Save** again while the stream stays open. For each
-  failure, check that Settings shows an error, stays open with the edits, and keeps the file and
+  failure, check that Wallpaper setup shows an error, stays open with the edits, and keeps the file and
   active settings intact. Close the stream and save again. Check that the edits take effect,
-  including the Windows startup choice for the installed app, and that Settings closes.
+  including the Windows startup choice for the installed app, and that the dialog closes.
 - Unavailable wallpaper folder. In a test profile with a wallpaper due for download, close the
   app and set `ApplicationSettings.BasePath` in `appsettings.json` to a folder on a disconnected
   drive or to the path of an existing file. Start the app. Check that the main window opens and
-  shows the configured path. Select **Choose folder…** to open **Settings**. Try to save the
-  unavailable path and check that Settings shows an error, keeps the edits, and leaves the
-  settings file intact. Save a usable **Base Path**. Within five minutes, check that the new JPEG
+  shows the configured path. Select **Choose folder…** and check that **Wallpaper folder** has
+  keyboard focus. Try to save the unavailable path. Check that the dialog shows an error, keeps the
+  edits, and leaves the settings file intact. Save a usable folder. Within five minutes, check that the new JPEG
   appears in that folder and the main window shows one history entry for it. Repeat the startup
-  check with the unavailable path. Check that saved photos and the tray **Settings** command
+  check with the unavailable path. Check that saved photos and the tray **Wallpaper setup…** command
   remain available.
 - Database upgrade. In a development test profile without a settings file, place a copy of an
   existing `BingWallpaper.db` in `%LOCALAPPDATA%\BingWallpaper.Dev`. Use a database with a test
@@ -70,11 +71,27 @@ and wallpaper changes.
    message. Verify that Narrator announces the result.
 4. With a photo selected, rename its JPEG in File Explorer. Check that the gallery shows its path
    and disables **Set as wallpaper** and **Show in folder**. Restore the file. Check that **Show
-   in folder** selects it in its original folder, including after changing **Base Path**. Check
+   in folder** selects it in its original folder, including after changing **Wallpaper folder**. Check
    that **Open image on Bing** opens the selected photo and remains available if its JPEG is missing.
 5. Make Bing unavailable, then run a refresh with and without saved photos. Check that the gallery
    shows the last attempt and **Retry** and that saved photos are usable. Reconnect and retry.
    Check the result announcement and confirm that routine timer checks stay quiet.
+
+## Wallpaper setup and slideshow
+
+1. Choose **Wallpaper setup…** from the tray. Use Tab to move through the folder field, buttons,
+   and sign-in checkbox in the installed app. Check the names with Narrator.
+2. Select **Browse…** with the keyboard. Cancel the picker and check that the path stays the same.
+   Open the picker again and choose a test folder. Select **Copy path** and paste it into a text
+   editor. Check that the copied path matches the test folder. Press Escape, reopen the dialog,
+   and check that the saved folder is still active.
+3. Paste a full path for a different test folder. Select **Open Windows Background settings** and
+   check that the app saves the path and opens **Personalization > Background**. Select
+   **Slideshow** and choose the test folder. Confirm that Windows uses images from that folder.
+   Return to Wallpaper setup and check that **Copy path** copies the newly saved path.
+4. With test settings in use, enter a relative path and select **Save**. Check that the dialog
+   reports the error and returns focus to the folder field. Enter a usable path and press Enter.
+   Check that the dialog closes. Reopen it and confirm the saved path.
 
 ## System tray
 
@@ -83,10 +100,10 @@ and wallpaper changes.
    icon menu. Check that the same wallpaper is selected and the window comes to the front.
    Repeat with the title bar **X** and by clicking the icon. Minimize the window, then reopen it
    from the tray. Check that there is still one icon and the window returns to its normal size.
-2. With the main window hidden, select **Settings** from the tray. Edit a value without saving,
-   minimize Settings, and select **Settings** again. Check that the same window and edit return.
-   Reopen the gallery, then choose **Settings** from the tray and confirm it brings the same edit forward.
-   Close Settings, reopen it, and confirm the unsaved edit is gone.
+2. With the main window hidden, select **Wallpaper setup…** from the tray. Edit a value without
+   saving, minimize the dialog, and select **Wallpaper setup…** again. Check that the same window
+   and edit return. Reopen the gallery and repeat. Close the dialog, reopen it, and confirm the
+   unsaved edit is gone.
 3. Use **Open wallpapers folder** and check that File Explorer opens the configured folder.
    With a temporary wallpaper folder, rename it while BingWallpaper runs, then select the
    action again. Check that BingWallpaper shows a message and stays running.
@@ -110,17 +127,17 @@ and wallpaper changes.
 ## Windows appearance
 
 1. In Windows Settings, go to **Personalization > Colors**. Set the app mode to **Light** and
-   choose a manual accent color. Open BingWallpaper and then open Settings. Check the surfaces
+   choose a manual accent color. Open BingWallpaper and then open Wallpaper setup. Check the surfaces
    and text in both windows.
 2. With both windows open, change the app mode to **Dark** and check that both windows update.
    Choose a different accent and check both windows again. Switch back to **Light**. Start the app
    in **Dark** mode and confirm that both windows open with dark surfaces and readable text.
-3. In each mode with each accent, use **Tab** to move through the buttons and Settings controls.
+3. In each mode with each accent, use **Tab** to move through the Wallpaper setup controls.
    Use the arrow keys to select a wallpaper. Check that the selected image, keyboard focus,
    checkbox, text fields, **Set as wallpaper**, and **Save** are easy to see.
 4. With both windows open, go to **Accessibility > Contrast themes** in Windows Settings and
    apply a contrast theme. Check text, keyboard focus, and the wallpaper selection. Select a
-   different wallpaper, then change and save a setting. Reopen Settings and confirm the saved
+   different wallpaper, then change and save a setting. Reopen Wallpaper setup and confirm the saved
    value. Turn off the contrast theme and check that both windows use the regular colors again.
 
 ## Installed app
@@ -151,8 +168,9 @@ and wallpaper changes.
   reports a replacement error and the installed file still has its original version. Close the
   stream, reopen BingWallpaper, and confirm the update succeeds on retry.
 - Uninstall. Use a disposable Windows profile. Enable sign-in startup, save a custom wallpaper
-  folder, and record a JPEG and its history entry. With an unsaved Settings edit, choose
-  **Manage app > Uninstall BingWallpaper…** from the tray. Press Escape, then repeat and select **Return to Settings**.
+  folder, and record a JPEG and its history entry. With an unsaved Wallpaper setup edit, choose
+  **Manage app > Uninstall BingWallpaper…** from the tray. Press Escape, then repeat and select
+  **Return to Wallpaper setup**.
   Verify that the edit is still there. Repeat from the tray with the main window hidden.
 - Accept uninstall from the tray during a wallpaper refresh. Verify that the app exits
   and Windows removes the executable, maintenance helper, Start shortcut, Installed apps entry,

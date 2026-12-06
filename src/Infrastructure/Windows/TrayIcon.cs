@@ -23,7 +23,7 @@ internal sealed class TrayIcon : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(Item("&Refresh wallpapers", commands.Refresh));
         _menu.Items.Add(Item("Open wallpapers &folder", commands.OpenFolder));
-        _menu.Items.Add(Item("&Settings", commands.Settings));
+        _menu.Items.Add(Item("&Wallpaper setup…", commands.WallpaperSetup));
         if (commands.IsInstalled)
         {
             _menu.Items.Add(new ToolStripSeparator());

@@ -69,20 +69,33 @@ Use **Set as wallpaper** to apply it, **Show in folder** to select the saved JPE
 or **Open image on Bing** to open the image in your browser. You can still use saved photos when
 Bing is unavailable. Select **Retry** to check again.
 
+## Set up a Windows slideshow
+
+1. Right-click the BingWallpaper tray icon and choose **Wallpaper setup…**.
+2. Use **Browse…** or enter a full path to change the **Wallpaper folder**. Select **Copy path**
+   to copy the folder path.
+3. Select **Open Windows Background settings**. BingWallpaper saves any edits before it opens
+   Windows Settings. Select **Slideshow** and choose the wallpaper folder you copied.
+
+New wallpapers go to the selected folder. Older wallpapers stay in their original folders and
+remain in the gallery. In the installed app, **Start BingWallpaper when I sign in** starts
+background downloads at sign-in.
+
 ## Use the system tray
 
 When Windows starts BingWallpaper at sign-in, downloads run with the gallery hidden.
 Click the tray icon to open the gallery. Use the title bar **X** to hide it again.
-Right-click the icon to refresh wallpapers, open the wallpapers folder, open Settings, or hide
-the gallery. **Exit BingWallpaper** stops background downloads and closes the app.
+Right-click the icon to refresh wallpapers, open the wallpapers folder, open **Wallpaper setup…**,
+or hide the gallery. **Exit BingWallpaper** stops background downloads and closes the app.
 
 While BingWallpaper runs, it checks for new wallpapers every five minutes and retries failed
 downloads automatically. Choose **Refresh wallpapers** for an immediate check. In the window,
 press **Alt+R** to refresh. To use the tray menu with the keyboard, press **Win+B**, select the
 BingWallpaper icon, and press **Shift+F10**.
 
-If the wallpapers folder is unavailable at startup, the gallery shows the path when it opens and
-offers **Choose folder…**. Save a usable **Base Path** in Settings. The next download uses that folder.
+If the wallpapers folder is unavailable at startup, the gallery shows the path and offers
+**Choose folder…**. Enter or browse to a usable **Wallpaper folder**, then select **Save**.
+The next download uses that folder.
 
 If the icon is in the hidden icon menu, open Windows **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.

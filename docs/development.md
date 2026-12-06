@@ -47,9 +47,9 @@ Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.
 
 - Wallpaper tests cover history order and paging, download scheduling, file and database writes,
   duplicate images, failed downloads, and retries.
-- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. They also check
-  that Save applies edits after a successful write and keeps Settings open when the file is
-  malformed or locked.
+- Settings tests cover defaults, legacy import, JSON overrides, and unknown keys. Wallpaper setup
+  tests cover folder validation, the clipboard, save and cancel, and the handoff to Windows. They
+  also check that the dialog keeps the draft open when the settings file is malformed or locked.
 - Update and installer tests cover release selection, asset verification, interrupted downloads,
   executable replacement and rollback, and legacy database copy.
 
@@ -71,21 +71,22 @@ put its directory first on `PATH` before starting VS Code.
 
 `src/appsettings.json` supplies defaults in the `ApplicationSettings` section.
 `src/appsettings.Development.json` overrides specific defaults for the source build. The build
-embeds both files. Settings saves changes to `appsettings.json` in the active app data folder.
+embeds both files. Wallpaper setup saves changes to `appsettings.json` in the active app data folder.
 Values in that file override the defaults. Restart the app after editing the file by hand.
 The app expands Windows environment variables in `BasePath`.
 
-Save updates the known settings and preserves other JSON keys and sections. Save reports an error
-if the wallpaper folder is unavailable or the app cannot read or replace the file. The Settings
-window stays open and the app continues to use the active settings. If Windows rejects the startup
-choice after Save writes the file, the window stays open so you can retry.
+Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
+It preserves other JSON keys and sections. An unavailable folder or a settings file error keeps
+the draft open and the active settings in use. If Windows rejects the startup choice after the
+app saves the file, the dialog reports the partial save so you can retry. **Copy path** copies
+the expanded folder path without saving the draft.
 
 If the per-user file is missing, the app imports settings from the old SQLite `Settings` table when
 it finds them. SQLite stores the image history.
 
 The gallery uses the saved `InitialLoadingImageCount` for the first page. It uses 10 when the
 value is missing, invalid, or less than 1, and caps larger values at 100. **Load older wallpapers**
-loads up to 10 more at a time. The Settings window no longer has a page size field.
+loads up to 10 more at a time.
 
 ## Logging
 

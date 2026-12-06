@@ -108,7 +108,8 @@ public class MainViewModel : BaseViewModel
         OpenOnBingCommand = new RelayCommand(_ => OpenOnBing(), _ => _selectedBingUri is not null);
         RetryRefreshCommand = new RelayCommand(async _ => await RefreshAsync(announceResult: true),
             _ => CanRetryRefresh);
-        ChooseFolderCommand = new RelayCommand(_ => App.ShowSettings(), _ => UnavailableFolder is not null);
+        ChooseFolderCommand = new RelayCommand(_ => App.ShowWallpaperSetup(focusFolder: true),
+            _ => UnavailableFolder is not null);
 
         Initialization = _refreshTask = InitializeAsync();
     }

@@ -89,11 +89,15 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    internal static void ShowSettings()
+    internal static void ShowWallpaperSetup(bool focusFolder = false)
     {
-        var window = Current.Windows.OfType<SettingWindow>().FirstOrDefault()
-            ?? ServiceProvider.GetRequiredService<SettingWindow>();
+        var window = Current.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault()
+            ?? ServiceProvider.GetRequiredService<WallpaperSetupWindow>();
         ShowWindow(window);
+        if (focusFolder)
+        {
+            window.FocusFolder();
+        }
     }
 
     internal static void ShowWindow(Window window)

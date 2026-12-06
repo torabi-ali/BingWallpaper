@@ -195,10 +195,10 @@ public class BingDownloaderServiceTests
         StringAssert.Contains(viewModel.GalleryRefreshStatus, unavailablePath);
 
         var replacementPath = _workspace.GetPath("Replacement");
-        var settingsViewModel = new SettingViewModel(settingService, settings, NullLogger<SettingViewModel>.Instance,
-            _ => { }, message => Assert.Fail(message));
-        settingsViewModel.ApplicationSettings.BasePath = replacementPath;
-        settingsViewModel.SaveCommand.Execute(null);
+        var setup = new WallpaperSetupViewModel(settingService, settings, NullLogger<WallpaperSetupViewModel>.Instance,
+            _ => { }, _ => Assert.Fail("Unexpected clipboard action."), _ => Assert.Fail("Unexpected settings launch."));
+        setup.WallpaperFolder = replacementPath;
+        setup.SaveCommand.Execute(null);
         await viewModel.RefreshAsync();
         await viewModel.RefreshAsync();
 
