@@ -31,6 +31,7 @@ public class MainViewModel : BaseViewModel
     private CancellationTokenSource _refreshCancellation = new();
     private Task _refreshTask;
     private bool _announceRefreshResult;
+    private bool _refreshSucceeded;
     private Task _historyTask = Task.CompletedTask;
     private ImageInfo? _historyCursor;
     private bool _hasMoreHistory = true;
@@ -48,7 +49,19 @@ public class MainViewModel : BaseViewModel
     public RelayCommand ChooseFolderCommand { get; }
 
     public string RefreshStatus { get; private set; } = "Loading saved wallpapers…";
-    public string GalleryRefreshStatus => UnavailableFolder is { } path ? $"{RefreshStatus} {path}" : RefreshStatus;
+    public string? GalleryRefreshStatus
+    {
+        get
+        {
+            if (_refreshSucceeded)
+            {
+                return null;
+            }
+
+            return UnavailableFolder is { } path ? $"{RefreshStatus} {path}" : RefreshStatus;
+        }
+    }
+
     public string? UnavailableFolder { get; private set; }
     public bool CanRetryRefresh { get; private set; }
     public string? HistoryStatus { get; private set; }
@@ -102,7 +115,7 @@ public class MainViewModel : BaseViewModel
         LoadOlderWallpapersCommand = new RelayCommand(async _ => await LoadOlderWallpapersAsync(),
             _ => _hasMoreHistory && !_isLoadingHistory);
         SetWallpaperCommand = new RelayCommand(_ => RunFileAction(_setWallpaper,
-            "Could not set the wallpaper.", "Wallpaper set."), _ => _selectedFileExists);
+            "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), _ => _selectedFileExists);
         ShowInFolderCommand = new RelayCommand(_ => RunFileAction(ShowInFolder,
             "Could not show the wallpaper in File Explorer."), _ => _selectedFileExists);
         OpenOnBingCommand = new RelayCommand(_ => OpenOnBing(), _ => _selectedBingUri is not null);
@@ -232,7 +245,7 @@ public class MainViewModel : BaseViewModel
 
             var completed = await Task.Run(() => DownloadImagesAsync(today, days, cancellationToken), cancellationToken);
             FinishRefresh(completed ? $"Last checked at {DateTime.Now:t}" : "The date changed. Retry to check again.",
-                canRetry: !completed);
+                canRetry: !completed, succeeded: completed);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -319,7 +332,7 @@ public class MainViewModel : BaseViewModel
         SelectedImage ??= _images.FirstOrDefault();
     }
 
-    private void RunFileAction(Action<string> action, string failureMessage, string? successMessage = null)
+    private void RunFileAction(Action<string> action, string failureMessage, GalleryFeedback? successFeedback = null)
     {
         CheckSelectedFile();
         if (SelectedImage is not { } image || !_selectedFileExists)
@@ -330,7 +343,11 @@ public class MainViewModel : BaseViewModel
         try
         {
             action(image.Path);
-            UpdatePhotoStatus(successMessage, announce: true);
+            UpdatePhotoStatus(null);
+            if (successFeedback is { } feedback)
+            {
+                AnnounceFeedback?.Invoke(feedback);
+            }
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException
             or SecurityException or ArgumentException or NotSupportedException)
@@ -388,18 +405,21 @@ public class MainViewModel : BaseViewModel
         ? $"Wallpaper file unavailable. Select another image. {image.Path}"
         : null;
 
-    private void FinishRefresh(string status, bool canRetry = false, string? unavailableFolder = null) => _dispatch(() =>
-    {
-        UpdateRefreshStatus(status, canRetry, unavailableFolder);
-        if (_announceRefreshResult)
+    private void FinishRefresh(string status, bool canRetry = false, string? unavailableFolder = null,
+        bool succeeded = false) => _dispatch(() =>
         {
-            _announceRefreshResult = false;
-            AnnounceFeedback?.Invoke(GalleryFeedback.Refresh);
-        }
-    });
+            UpdateRefreshStatus(status, canRetry, unavailableFolder, succeeded);
+            if (_announceRefreshResult)
+            {
+                _announceRefreshResult = false;
+                AnnounceFeedback?.Invoke(GalleryFeedback.Refresh);
+            }
+        });
 
-    private void UpdateRefreshStatus(string status, bool canRetry = false, string? unavailableFolder = null)
+    private void UpdateRefreshStatus(string status, bool canRetry = false, string? unavailableFolder = null,
+        bool succeeded = false)
     {
+        _refreshSucceeded = succeeded;
         RefreshStatus = status;
         CanRetryRefresh = canRetry;
         UnavailableFolder = unavailableFolder;
@@ -435,5 +455,6 @@ internal enum GalleryFeedback
 {
     History,
     Photo,
-    Refresh
+    Refresh,
+    WallpaperSet
 }

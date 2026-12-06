@@ -40,7 +40,7 @@ internal sealed class AppMenuCommands : BaseViewModel
                 await gallery.RefreshAsync(announceResult: true);
             }
         }, _ => !_exiting);
-        OpenFolder = new(_ => App.OpenWallpapersFolder());
+        OpenFolder = new(_ => app.OpenWallpapersFolder());
         WallpaperSetup = new(_ => App.ShowWallpaperSetup());
         Hide = new(_ => window.Hide(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
@@ -113,9 +113,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
                 "BingWallpaper maintenance failed during {Stage}. {FailureReason}", _maintenanceStatus, ex.Message);
-            var message = uninstall ? "Could not start uninstall." : "Could not update BingWallpaper.";
-            ShowMessage($"{message}\n\n{ex.Message}\n\nYou can try again from Manage app.",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            var message = uninstall ? "Could not start uninstall." : "Could not complete the app update.";
+            _app.ShowNotification($"{message} Try again from Manage app.", warning: true);
         }
         finally
         {
@@ -129,13 +128,12 @@ internal sealed class AppMenuCommands : BaseViewModel
         var update = await updater.CheckAsync(WindowsInstallation.CurrentVersion);
         if (update is null)
         {
-            ShowMessage($"No update is available for BingWallpaper {WindowsInstallation.CurrentVersion}.",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            var version = WindowsInstallation.CurrentVersion;
+            _app.ShowNotification($"No installable update was found for BingWallpaper {version}.");
             return;
         }
 
-        if (ShowMessage($"Download BingWallpaper {update.Version} and restart the app?",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!ConfirmUpdate(update.Version))
         {
             return;
         }
@@ -150,9 +148,16 @@ internal sealed class AppMenuCommands : BaseViewModel
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
         ?? (_window.IsVisible && _window.WindowState != WindowState.Minimized ? _window : null);
 
-    private MessageBoxResult ShowMessage(string text, MessageBoxButton buttons, MessageBoxImage icon) =>
-        DialogOwner is { } owner ? MessageBox.Show(owner, text, "BingWallpaper", buttons, icon)
-            : MessageBox.Show(text, "BingWallpaper", buttons, icon);
+    private bool ConfirmUpdate(Version version)
+    {
+        var text = $"Download BingWallpaper {version} and restart the app?";
+        var result = DialogOwner is { } owner
+            ? MessageBox.Show(owner, text, "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No)
+            : MessageBox.Show(text, "BingWallpaper", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No);
+        return result == MessageBoxResult.Yes;
+    }
 
     private bool ConfirmUninstall()
     {

@@ -92,7 +92,6 @@ Load older wallpapers         └───────────────�
                               Forest lake
                               4 December · Photographer / credit
                               [Set as wallpaper]   Show in folder   …
-Last checked at 09:10
 ```
 
 - Let the preview grow with the window and preserve the image aspect ratio. Wrap the credit and keep it selectable.
@@ -108,10 +107,11 @@ Last checked at 09:10
 - Remove the **Information** icon. Keep its useful operation as **Open image on Bing**. This works for old rows with
   an image URL. **Show in folder** selects the actual JPEG, including older images in a previous folder. Disable photo
   actions that cannot succeed. If a file disappears after selection, show the path and let the user pick another image.
-- Give each state a place below the preview. With no history, show **Getting your first wallpapers…**.
+- Show refresh progress and recovery below the preview. Keep the last check time in the tray tooltip.
+  With no history, show **Getting your first wallpapers…**.
   If offline, keep saved photos available, show the last attempt and **Retry**. If the folder is unavailable, show its
-  path and **Choose folder…**. On successful apply, show **Wallpaper set** beside the action. Announce user-requested
-  results to assistive technology. Routine timer passes should stay quiet.
+  path and **Choose folder…**. Show brief toasts for a successful manual check and **Wallpaper set**.
+  Announce user-requested results to assistive technology. Routine timer passes should stay quiet.
 
 ## Plan 3 · Simplify settings, slideshow setup, and maintenance
 

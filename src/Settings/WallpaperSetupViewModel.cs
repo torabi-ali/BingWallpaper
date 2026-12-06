@@ -83,6 +83,24 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     private bool HasChanges => FolderSetting != _savedSettings.BasePath || RunOnStartup != _savedSettings.RunOnStartup;
 
+    internal void ReportFolderPickerFailure(Exception ex)
+    {
+        _logger.LogWarning(ex, "Could not open the wallpaper folder picker. {FailureReason}", ex.Message);
+        ShowFeedback(folderError: "Could not open the folder picker. Enter the folder path directly.");
+    }
+
+    internal void SelectBrowsedFolder(string path)
+    {
+        if (WallpaperFolder == path)
+        {
+            ShowFeedback();
+        }
+        else
+        {
+            WallpaperFolder = path;
+        }
+    }
+
     private void Save()
     {
         if (GetFolderPath(create: true) is { } folderPath && TrySave(folderPath))

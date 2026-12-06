@@ -54,6 +54,13 @@ internal sealed class TrayIcon : IDisposable
 
     private static ToolStripMenuItem Item(string text, ICommand command) => new(text) { Command = command };
 
+    public void ShowNotification(string message, bool warning)
+    {
+        // Windows controls the display duration.
+        _notifyIcon.ShowBalloonTip(0, WindowsInstallation.DisplayName, message,
+            warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+    }
+
     private void UpdateTooltip(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(AppMenuCommands.Status))

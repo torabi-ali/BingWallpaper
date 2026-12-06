@@ -9,6 +9,7 @@ namespace BingWallpaper.Wallpapers;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _selectedFileTimer;
+    private readonly DispatcherTimer _toastTimer;
 
     public MainWindow()
     {
@@ -17,6 +18,11 @@ public partial class MainWindow : Window
             Interval = TimeSpan.FromSeconds(1)
         };
         _selectedFileTimer.Tick += (_, _) => (DataContext as MainViewModel)?.CheckSelectedFile();
+        _toastTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(8)
+        };
+        _toastTimer.Tick += (_, _) => HideToast();
         InitializeComponent();
         Title = WindowsInstallation.DisplayName;
     }
@@ -55,6 +61,10 @@ public partial class MainWindow : Window
         {
             (DataContext as MainViewModel)?.CheckSelectedFile();
         }
+        else
+        {
+            HideToast();
+        }
     }
 
     private void GalleryDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -72,12 +82,57 @@ public partial class MainWindow : Window
 
     private void Announce(GalleryFeedback feedback)
     {
+        if (feedback == GalleryFeedback.WallpaperSet)
+        {
+            ShowToast("Wallpaper set.");
+            return;
+        }
+
+        if (feedback == GalleryFeedback.Refresh)
+        {
+            if (!IsActive)
+            {
+                return;
+            }
+
+            if (DataContext is MainViewModel { GalleryRefreshStatus: null })
+            {
+                ShowToast("Wallpapers checked.");
+                return;
+            }
+        }
+
         var status = feedback switch
         {
             GalleryFeedback.History => HistoryFeedback,
             GalleryFeedback.Photo => PhotoFeedback,
             _ => RefreshFeedback
         };
+        AnnounceStatus(status);
+    }
+
+    internal void ShowToast(string message)
+    {
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        _toastTimer.Stop();
+        ToastText.Text = message;
+        ToastPanel.Visibility = Visibility.Visible;
+        _toastTimer.Start();
+        AnnounceStatus(ToastText);
+    }
+
+    private void HideToast()
+    {
+        _toastTimer.Stop();
+        ToastPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void AnnounceStatus(TextBlock status)
+    {
         // Wait for the text binding to update before a screen reader queries the live region.
         _ = Dispatcher.InvokeAsync(() =>
         {

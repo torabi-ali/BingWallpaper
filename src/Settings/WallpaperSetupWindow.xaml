@@ -46,8 +46,11 @@
             <TextBlock Text="Windows slideshow" FontWeight="SemiBold" />
             <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."
                        TextWrapping="Wrap" Margin="0,6,0,10" />
-            <Button Content="_Open Windows Background settings" Command="{Binding OpenBackgroundSettingsCommand}"
-                    Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" />
+            <Button Command="{Binding OpenBackgroundSettingsCommand}"
+                    AutomationProperties.Name="Open Windows Background settings"
+                    Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left">
+                <AccessText>_Open Windows Background settings</AccessText>
+            </Button>
 
             <StackPanel x:Name="StartupOption" Margin="0,16,0,0">
                 <CheckBox Content="Start BingWallpaper when I sign _in"

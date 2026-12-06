@@ -48,6 +48,16 @@ public partial class App : Application
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         System.Windows.Forms.Application.EnableVisualStyles();
         _trayIcon = new TrayIcon(commands);
+        viewModel.AnnounceFeedback += feedback =>
+        {
+            if (feedback == GalleryFeedback.Refresh && !window.IsActive
+                && _wallpaperRefreshTimer is { IsEnabled: true })
+            {
+                var message = viewModel.UnavailableFolder is null ? viewModel.RefreshStatus
+                    : "Wallpaper folder unavailable. Choose a folder in Wallpaper setup.";
+                _trayIcon?.ShowNotification(message, warning: viewModel.CanRetryRefresh);
+            }
+        };
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
         _wallpaperRefreshTimer.Start();
@@ -111,13 +121,25 @@ public partial class App : Application
         window.Activate();
     }
 
-    internal static void OpenWallpapersFolder()
+    internal void ShowNotification(string message, bool warning = false)
     {
-        var path = ServiceProvider.GetRequiredService<ApplicationSettings>().BasePath;
+        if (MainWindow is MainWindow { IsActive: true } gallery)
+        {
+            gallery.ShowToast(message);
+        }
+        else
+        {
+            _trayIcon?.ShowNotification(message, warning);
+        }
+    }
+
+    internal void OpenWallpapersFolder()
+    {
+        var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
         if (!Directory.Exists(path))
         {
-            MessageBox.Show($"The wallpapers folder is unavailable.\n\n{path}", WindowsInstallation.DisplayName,
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowNotification("The wallpapers folder is unavailable. Choose a folder in Wallpaper setup.",
+                warning: true);
             return;
         }
 
@@ -127,9 +149,9 @@ public partial class App : Application
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show($"Could not open the wallpapers folder.\n\n{path}\n\n{ex.Message}",
-                WindowsInstallation.DisplayName,
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
+                "Could not open the wallpapers folder {WallpaperPath}. {FailureReason}", path, ex.Message);
+            ShowNotification("Could not open the wallpapers folder. Try again from the tray menu.", warning: true);
         }
     }
 }

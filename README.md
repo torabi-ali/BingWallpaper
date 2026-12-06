@@ -68,6 +68,7 @@ Select a photo to see its date and credit. Use **Load older wallpapers** for mor
 Use **Set as wallpaper** to apply it, **Show in folder** to select the saved JPEG in File Explorer,
 or **Open image on Bing** to open the image in your browser. You can still use saved photos when
 Bing is unavailable. Select **Retry** to check again.
+After you set a wallpaper, a short message appears in the gallery and closes automatically.
 
 ## Set up a Windows slideshow
 
@@ -92,6 +93,11 @@ While BingWallpaper runs, it checks for new wallpapers every five minutes and re
 downloads automatically. Choose **Refresh wallpapers** for an immediate check. In the window,
 press **Alt+R** to refresh. To use the tray menu with the keyboard, press **Win+B**, select the
 BingWallpaper icon, and press **Shift+F10**.
+
+When the gallery is in the background, manual refresh results, folder errors, and update check
+results appear as Windows tray notifications. Windows controls when these notifications appear.
+Scheduled refreshes run quietly. The tray tooltip shows the last check time. The gallery shows
+refresh progress and recovery options when needed.
 
 If the wallpapers folder is unavailable at startup, the gallery shows the path and offers
 **Choose folder…**. Enter or browse to a usable **Wallpaper folder**, then select **Save**.

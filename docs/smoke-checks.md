@@ -67,15 +67,18 @@ and wallpaper changes.
    line. Confirm the list keeps its selection, scroll position, and focus as the layout changes.
 3. Use Narrator and the keyboard to move through the gallery. Check the list name, full date and
    title of each row, selection, and action names. Check that the dates use the Windows regional
-   format. Apply a valid image with **Set as wallpaper**. Check the desktop and the **Wallpaper set**
-   message. Verify that Narrator announces the result.
+   format. Check that the **Set as wallpaper** label has no underscore. Press **Alt+S** to apply a
+   valid image. Check the desktop and the **Wallpaper set** toast. Confirm that it disappears
+   automatically, the keyboard focus stays in place, and Narrator announces the result once.
 4. With a photo selected, rename its JPEG in File Explorer. Check that the gallery shows its path
    and disables **Set as wallpaper** and **Show in folder**. Restore the file. Check that **Show
    in folder** selects it in its original folder, including after changing **Wallpaper folder**. Check
    that **Open image on Bing** opens the selected photo and remains available if its JPEG is missing.
 5. Make Bing unavailable, then run a refresh with and without saved photos. Check that the gallery
    shows the last attempt and **Retry** and that saved photos are usable. Reconnect and retry.
-   Check the result announcement and confirm that routine timer checks stay quiet.
+   Check for a brief **Wallpapers checked** toast. Confirm that the footer closes, the gallery
+   uses the space again, and the tray tooltip shows the last check time. Verify that scheduled
+   checks close the footer after success and show no toast.
 
 ## Wallpaper setup and slideshow
 
@@ -85,8 +88,11 @@ and wallpaper changes.
    Open the picker again and choose a test folder. Select **Copy path** and paste it into a text
    editor. Check that the copied path matches the test folder. Press Escape, reopen the dialog,
    and check that the saved folder is still active.
-3. Paste a full path for a different test folder. Select **Open Windows Background settings** and
-   check that the app saves the path and opens **Personalization > Background**. Select
+   If the picker fails to open, check that the error appears below the folder field. Confirm
+   that the draft path stays in place and that you can edit it or try **Browse…** again.
+3. Paste a full path for a different test folder. Check that **Open Windows Background settings**
+   has no underscore. Press **Alt+O** and check that the app saves the path and opens
+   **Personalization > Background**. Select
    **Slideshow** and choose the test folder. Confirm that Windows uses images from that folder.
    Return to Wallpaper setup and check that **Copy path** copies the newly saved path.
 4. With test settings in use, enter a relative path and select **Save**. Check that the dialog
@@ -106,7 +112,8 @@ and wallpaper changes.
    unsaved edit is gone.
 3. Use **Open wallpapers folder** and check that File Explorer opens the configured folder.
    With a temporary wallpaper folder, rename it while BingWallpaper runs, then select the
-   action again. Check that BingWallpaper shows a message and stays running.
+   action again with the gallery hidden. Check that a Windows tray notification points to
+   **Wallpaper setup** and that BingWallpaper stays running without opening a dialog.
 4. On Windows 11, open **Settings > Personalization > Taskbar > Other system tray icons**. Turn
    on **BingWallpaper** and check that its icon moves out of the hidden icon menu. With both
    BingWallpaper windows open, select **Exit BingWallpaper**. Check that the process ends and the icon is gone.
@@ -121,8 +128,11 @@ and wallpaper changes.
 7. Press **Win+B**, select the tray icon, and open its menu with **Shift+F10**. Use the arrow
    keys to reach each command and Escape to dismiss the menu. In the gallery, press **Alt+R**
    during a slow refresh, then choose **Refresh wallpapers** from the tray. Verify one download
-   pass, the status in the tray tooltip, and the same selection. In a source build, verify that
-   the tray menu omits **Manage app**.
+   pass, the status in the tray tooltip, and the same selection. Hide the gallery and repeat
+   the manual refresh. Check for one Windows tray notification. Suppress banners in Windows and
+   confirm that the result is still in the tray tooltip and gallery. Confirm that scheduled
+   refreshes, including failed attempts, show no tray notification. In a source build, verify
+   that the tray menu omits **Manage app**.
 
 ## Windows appearance
 
@@ -159,10 +169,13 @@ and wallpaper changes.
   Check again and accept. Confirm the app restarts at the newer version. Check the same path,
   registration, and user data as for the manual upgrade. Confirm the install folder has no
   `BingWallpaper-update.exe`, `BingWallpaper.pending`, or `BingWallpaper.previous`. Check once
-  more and confirm the app reports no update.
+  more with the gallery hidden and confirm that a Windows tray notification reports no
+  installable update. Verify that an update with an installable release still asks before
+  downloading and restarting.
 - Failed download. Interrupt the connection after an update begins downloading. With a test HTTP
   response, also return an asset with an incorrect size, digest, or file version. Confirm each
-  failure reports an error, keeps the old app running, and allows a retry with a valid asset.
+  failure reports an error without an OK prompt, keeps the old app running, and allows a retry
+  with a valid asset.
 - Failed replacement. In PowerShell, open the installed executable for reading with
   `System.IO.FileShare.Read` and keep that stream open. Accept the update. Confirm the helper
   reports a replacement error and the installed file still has its original version. Close the

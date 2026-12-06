@@ -156,8 +156,10 @@
                 </ScrollViewer>
 
                 <WrapPanel Grid.Row="2" Margin="0,4,0,0">
-                    <Button Command="{Binding SetWallpaperCommand}" Content="_Set as wallpaper"
-                            Style="{DynamicResource AccentButtonStyle}" Margin="0,0,6,2" />
+                    <Button Command="{Binding SetWallpaperCommand}" AutomationProperties.Name="Set as wallpaper"
+                            Style="{DynamicResource AccentButtonStyle}" Margin="0,0,6,2">
+                        <AccessText>_Set as wallpaper</AccessText>
+                    </Button>
                     <Button Command="{Binding ShowInFolderCommand}" Content="Show in _folder" Margin="0,0,6,2" />
                     <Button Command="{Binding OpenOnBingCommand}" Content="Open image on _Bing" Margin="0,0,0,2" />
                 </WrapPanel>
@@ -177,7 +179,16 @@
             </Grid>
         </Grid>
 
-        <DockPanel Grid.Row="1" Margin="0,4,0,0">
+        <DockPanel x:Name="RefreshFooter" Grid.Row="1" Margin="0,4,0,0">
+            <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding GalleryRefreshStatus}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Style>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="_Retry" Command="{Binding RetryRefreshCommand}" Margin="6,0,0,0">
                     <Button.Style>
@@ -209,5 +220,13 @@
                            Style="{StaticResource GalleryStatusText}" />
             </ScrollViewer>
         </DockPanel>
+
+        <Border x:Name="ToastPanel" HorizontalAlignment="Right" VerticalAlignment="Top"
+                MaxWidth="340" Margin="8" Padding="12,8" CornerRadius="6" BorderThickness="1"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <TextBlock x:Name="ToastText" Style="{StaticResource GalleryStatusText}" />
+        </Border>
     </Grid>
 </Window>

@@ -58,6 +58,8 @@ public class MainViewModelTests
             appliedWallpaper = path;
         }, () => today);
         await viewModel.Initialization;
+        List<GalleryFeedback> feedback = [];
+        viewModel.AnnounceFeedback += feedback.Add;
 
         viewModel.SetWallpaperCommand.Execute(null);
 
@@ -65,12 +67,14 @@ public class MainViewModelTests
         StringAssert.Contains(viewModel.PhotoStatus, "Select another image and try again.");
         Assert.IsNull(appliedWallpaper);
         Assert.IsFalse(viewModel.CloseWindowFlag);
+        CollectionAssert.AreEqual(new[] { GalleryFeedback.Photo }, feedback);
 
         viewModel.SelectedImage = valid;
         viewModel.SetWallpaperCommand.Execute(null);
 
         Assert.AreEqual(valid.Path, appliedWallpaper);
-        Assert.AreEqual("Wallpaper set.", viewModel.PhotoStatus);
+        Assert.IsNull(viewModel.PhotoStatus);
+        CollectionAssert.AreEqual(new[] { GalleryFeedback.Photo, GalleryFeedback.WallpaperSet }, feedback);
     }
 
     [STATestMethod]
@@ -147,6 +151,7 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
         StringAssert.Contains(viewModel.RefreshStatus, "Could not reach Bing");
         StringAssert.Contains(viewModel.RefreshStatus, "Last attempt at ");
+        Assert.AreEqual(viewModel.RefreshStatus, viewModel.GalleryRefreshStatus);
         Assert.IsTrue(viewModel.RetryRefreshCommand.CanExecute(null));
         Assert.IsEmpty(announcements);
 
@@ -156,6 +161,7 @@ public class MainViewModelTests
             await retryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.AreSame(retry, viewModel.RefreshAsync(announceResult: true));
             Assert.AreEqual("Checking wallpapers…", viewModel.RefreshStatus);
+            Assert.AreEqual(viewModel.RefreshStatus, viewModel.GalleryRefreshStatus);
             Assert.IsFalse(viewModel.RetryRefreshCommand.CanExecute(null));
         }
         finally
@@ -166,6 +172,7 @@ public class MainViewModelTests
 
         await viewModel.RefreshAsync();
         StringAssert.StartsWith(viewModel.RefreshStatus, "Last checked at ");
+        Assert.IsNull(viewModel.GalleryRefreshStatus);
         CollectionAssert.AreEqual(new[] { "history:6", "download:0", "download:0" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
         Assert.AreSame(previous, viewModel.SelectedImage);

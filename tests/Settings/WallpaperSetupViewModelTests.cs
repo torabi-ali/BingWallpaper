@@ -70,6 +70,27 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
+    public void FolderPickerFailureKeepsTheDraftAndBrowsingAgainClearsTheError()
+    {
+        using var workspace = new TestWorkspace();
+        var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        var viewModel = CreateSetup(new StubSettingService(), savedSettings);
+        var draft = workspace.GetPath("NewWallpapers");
+        viewModel.WallpaperFolder = draft;
+
+        viewModel.ReportFolderPickerFailure(new COMException("Picker unavailable."));
+
+        StringAssert.Contains(viewModel.FolderError, "Enter the folder path directly.");
+        Assert.AreEqual(draft, viewModel.WallpaperFolder);
+        Assert.IsFalse(viewModel.CloseWindowFlag);
+
+        viewModel.SelectBrowsedFolder(draft);
+
+        Assert.IsNull(viewModel.FolderError);
+        Assert.AreEqual(draft, viewModel.WallpaperFolder);
+    }
+
+    [TestMethod]
     public void SaveWithAnUnavailableWallpaperFolderKeepsExistingSettings()
     {
         using var workspace = new TestWorkspace();

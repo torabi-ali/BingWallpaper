@@ -238,6 +238,30 @@
 
 ## Done
 
+### T-030 Free gallery space after a successful refresh
+
+- **Result** — The gallery reclaims the footer space after a successful check. The tray tooltip
+  shows the last check time. A successful manual check shows a brief toast in the active gallery.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  zero footer height after success, the manual toast, and the footer's progress and recovery states.
+
+### T-029 Fix shortcut markers on accent buttons
+
+- **Result** — **Set as wallpaper** and **Open Windows Background settings** display their labels
+  without the underscore and support Alt+S and Alt+O.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  the rendered labels, UI Automation names, and registered access keys for both buttons.
+
+### T-028 Show routine feedback without an OK prompt
+
+- **Result** — The gallery shows a toast that closes automatically. The Windows tray reports
+  manual refresh and maintenance results when the gallery is in the background. Folder picker
+  errors appear beside the folder field. Scheduled checks stay quiet. Update restarts and
+  uninstall still ask for confirmation.
+- **Verification** — The solution built and all 104 tests passed. An off-screen WPF check verified
+  toast timing, focus, live-region settings, and inline folder-picker feedback. Windows banner
+  delivery and Narrator speech still need an interactive check. See the [smoke checks](docs/smoke-checks.md).
+
 ### T-027 Limit each build to one instance per account
 
 - **Result** — Each Windows account can run one installed app and one source build at the same

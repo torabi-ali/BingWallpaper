@@ -45,15 +45,13 @@ public partial class WallpaperSetupWindow : Window
         {
             if (picker.ShowDialog(this) == true)
             {
-                viewModel.WallpaperFolder = picker.FolderName;
+                viewModel.SelectBrowsedFolder(picker.FolderName);
                 FocusFolder();
             }
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, $"Could not open the folder picker. Enter the folder path directly.\n\n{ex.Message}",
-                Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            FocusFolder();
+            viewModel.ReportFolderPickerFailure(ex);
         }
     }
 
