@@ -108,6 +108,17 @@ and wallpaper changes.
    decode failure and check that the gallery shows the standard JPEG once.
 6. On a vertical Windows display, apply a UHD image with **Set as wallpaper**. Check which parts
    of the photo Windows crops. Compare with Bing's portrait JPEG for the same photo.
+7. With a saved U.S. photo from today, select Japan in Windows **Language & region**. Refresh
+   and check that the gallery shows `ja-JP` and the new wallpaper. Confirm that each entry has its
+   own JPEG and the earlier photo still opens. Refresh again and confirm that each photo appears once.
+8. In Windows **Language & region**, choose Canada and put French first in **Preferred
+   languages**. Refresh and check for `fr-CA`. Put English first and refresh. Check for `en-CA`.
+   Repeat with a test settings file that still contains `WallpaperRegion` set to `ja-JP`. The
+   gallery should follow Windows. Save a folder change and confirm that the old key is removed.
+9. Choose Hungary and refresh. If Bing returns `ROW`, check that the gallery shows **Global**.
+   Make Bing unavailable, select a country that the app has not checked, and refresh. Check that
+   the gallery reports a refresh error, saved photos open, and Retry works when Bing is available.
+   Restore the original Windows preferences after the checks.
 
 ## System tray
 

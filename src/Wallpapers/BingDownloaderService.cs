@@ -11,10 +11,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BingWallpaper.Wallpapers;
 
-public class BingDownloaderService(ApplicationDbContext applicationDbContext, ApplicationSettings settings, IHttpClientFactory httpClientFactory, ILogger<BingDownloaderService> logger) : IBingDownloaderService
+public class BingDownloaderService(ApplicationDbContext applicationDbContext, ApplicationSettings settings,
+    IHttpClientFactory httpClientFactory, ILogger<BingDownloaderService> logger, TimeProvider? clock = null)
+    : IBingDownloaderService
 {
+    private static readonly TimeSpan ArchiveRetryInterval = TimeSpan.FromMinutes(15);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _databaseLock = new(1);
-    private readonly SemaphoreSlim _downloadLock = new(1);
+    private readonly SemaphoreSlim _refreshLock = new(1);
+    private readonly Dictionary<string, Archive> _archives = new();
+    private Archive? _lastDownloadedArchive;
+
+    private sealed record Archive(string Edition, BingImageDto?[] Images, DateTimeOffset RefreshAfter);
 
     public async Task<List<ImageInfo>> GetImagesPagedAsync(ImageInfo? before = null, int pageSize = 10)
     {
@@ -37,43 +45,76 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         }
     }
 
-    public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(int count,
+    public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(string market, Action<string> reportEdition,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, IBingDownloaderService.ArchiveImageLimit);
-
+        market = NormalizeMarket(market);
         using var httpClient = httpClientFactory.CreateClient("Default");
-        var archive = await GetArchiveAsync(httpClient, count, cancellationToken);
-
-        // Bing returns the newest image first. Save older images first so retries can resume from history.
-        for (var index = Math.Min(archive.Length, count) - 1; index >= 0; index--)
+        await _refreshLock.WaitAsync(cancellationToken);
+        try
         {
-            ImageInfo? image;
-            await _downloadLock.WaitAsync(cancellationToken);
-            try
+            var archive = await GetArchiveAsync(httpClient, market, cancellationToken);
+            reportEdition(archive.Edition);
+
+            if (ReferenceEquals(archive, _lastDownloadedArchive))
             {
-                image = await DownloadImageAsync(httpClient, archive[index], isOlder: index > 0, cancellationToken);
-            }
-            finally
-            {
-                _downloadLock.Release();
+                yield break;
             }
 
-            if (image is not null)
+            // Bing returns the newest image first. Save older images first so retries can resume from history.
+            for (var index = Math.Min(archive.Images.Length, IBingDownloaderService.ArchiveImageLimit) - 1;
+                index >= 0; index--)
             {
-                yield return image;
+                ImageInfo? image;
+                try
+                {
+                    image = await DownloadImageAsync(httpClient, archive.Images[index], isOlder: index > 0,
+                        cancellationToken);
+                }
+                catch (InvalidDataException)
+                {
+                    _archives.Remove(market);
+                    throw;
+                }
+
+                if (image is not null)
+                {
+                    yield return image;
+                }
             }
+
+            _lastDownloadedArchive = archive;
+        }
+        finally
+        {
+            _refreshLock.Release();
         }
     }
 
-    private async Task<BingImageDto?[]> GetArchiveAsync(HttpClient httpClient, int count,
+    private async Task<Archive> GetArchiveAsync(HttpClient httpClient, string market,
+        CancellationToken cancellationToken)
+    {
+        if (_archives.TryGetValue(market, out var archive) && _clock.GetUtcNow() < archive.RefreshAfter)
+        {
+            return archive;
+        }
+
+        archive = await RequestArchiveAsync(httpClient, market, cancellationToken);
+        _archives[market] = archive;
+        return archive;
+    }
+
+    private static string NormalizeMarket(string market) => BingMarket.Normalize(market)
+        ?? throw new ArgumentException("The Bing market code is invalid.", nameof(market));
+
+    private async Task<Archive> RequestArchiveAsync(HttpClient httpClient, string market,
         CancellationToken cancellationToken)
     {
         var stage = "requesting the Bing wallpaper list";
         try
         {
-            var apiAddress = $"/HPImageArchive.aspx?format=js&idx=0&n={count}&mkt=en-US";
+            var apiAddress = $"/HPImageArchive.aspx?format=js&idx=0&n={IBingDownloaderService.ArchiveImageLimit}"
+                + $"&mkt={market}";
             using var response = await httpClient.GetAsync(apiAddress, cancellationToken);
             response.EnsureSuccessStatusCode();
 
@@ -84,7 +125,20 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 throw new InvalidDataException("Bing returned an empty wallpaper list.");
             }
 
-            return images;
+            var newest = images[0];
+            var edition = BingMarket.ReadEdition(newest?.Url) ?? BingMarket.ReadEdition(newest?.UrlBase)
+                ?? throw new InvalidDataException("Bing did not identify the wallpaper edition.");
+            var now = _clock.GetUtcNow();
+            var refreshAfter = now + ArchiveRetryInterval;
+            // Each edition publishes on its own schedule. The full publication date is in UTC.
+            if (DateTimeOffset.TryParseExact(newest?.FullStartDate, "yyyyMMddHHmm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out var publishedAt) && publishedAt <= now
+                && publishedAt.AddDays(1) > now)
+            {
+                refreshAfter = publishedAt.AddDays(1);
+            }
+
+            return new Archive(edition, images, refreshAfter);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -117,6 +171,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
             await _databaseLock.WaitAsync(cancellationToken);
             try
             {
+                // Bing includes the edition in the standard image URL, including when we save the UHD variant.
                 if (await applicationDbContext.Images.AnyAsync(
                         image => image.Url == metadata.Url, cancellationToken))
                 {

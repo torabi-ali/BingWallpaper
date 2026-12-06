@@ -16,7 +16,8 @@ namespace BingWallpaper.Tests.Wallpapers;
 [TestClass]
 public class BingDownloaderServiceTests
 {
-    private const string ImageUrl = "/th?id=OHR.TestWallpaper";
+    private const string ImageUrl = "/th?id=OHR.TestWallpaper_EN-US123_1920x1080.jpg";
+    private const string ArchiveUrl = "/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US";
     private const string UrlBase = "/th?id=OHR.TestWallpaperBase";
     private const string UhdUrl = UrlBase + "_UHD.jpg";
     private static readonly DateTime PublicationDate = new(2026, 1, 8);
@@ -58,8 +59,7 @@ public class BingDownloaderServiceTests
             CultureInfo.CurrentCulture = originalCulture;
         }
 
-        const string archiveUrl = "/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=en-US";
-        CollectionAssert.AreEqual(new[] { archiveUrl, ImageUrl, archiveUrl }, requests);
+        CollectionAssert.AreEqual(new[] { ArchiveUrl, ImageUrl }, requests);
         Assert.IsNotNull(image);
         Assert.AreEqual(ImageUrl, image.Url);
         Assert.AreEqual("A wallpaper", image.Headline);
@@ -197,7 +197,7 @@ public class BingDownloaderServiceTests
         var service = CreateService(db, handler, preferUhd: true);
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            service.GetBingImagesAsync(1, cancellation.Token).SingleOrDefaultAsync().AsTask());
+            service.GetBingImagesAsync("en-US", _ => { }, cancellation.Token).SingleOrDefaultAsync().AsTask());
 
         Assert.AreEqual(0, await db.Images.CountAsync());
         Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
@@ -250,26 +250,23 @@ public class BingDownloaderServiceTests
             return path == ImageUrl ? ImageResponse() : ArchiveResponse(archiveUrl, archiveDate);
         });
         var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
-        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
-        var localDate = previous.CreatedOn;
+        var clock = new TestClock(new DateTimeOffset(today.Ticks, TimeSpan.Zero).AddHours(7));
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger, clock);
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
-            action => action(), _ => { }, () => localDate);
+            action => action(), _ => { }, () => "en-US");
 
         await viewModel.Initialization;
-        Assert.IsEmpty(requests);
-
-        localDate = today;
         await viewModel.RefreshAsync();
-        Assert.HasCount(1, requests);
+        CollectionAssert.AreEqual(new[] { ArchiveUrl }, requests);
         Assert.IsEmpty(Directory.GetFiles(WallpaperDirectory));
 
+        clock.Now = clock.Now.AddHours(1);
         archiveUrl = ImageUrl;
         archiveDate = today;
         await viewModel.RefreshAsync();
         await viewModel.RefreshAsync();
 
-        const string archiveRequest = "/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=en-US";
-        CollectionAssert.AreEqual(new[] { archiveRequest, archiveRequest, ImageUrl }, requests);
+        CollectionAssert.AreEqual(new[] { ArchiveUrl, ArchiveUrl, ImageUrl }, requests);
         var saved = await db.Images.AsNoTracking().SingleAsync(image => image.Url == ImageUrl);
         Assert.AreEqual(today, saved.CreatedOn);
         Assert.HasCount(2, viewModel.Images);
@@ -278,6 +275,94 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
         Assert.IsEmpty(_logger.Errors);
+    }
+
+    [STATestMethod]
+    [DataRow("HU", "hu-HU")]
+    [DataRow(null, "en-WW")]
+    public async Task WindowsRegionChangesReuseArchivesKeepHistoryAndRetryFailures(string? fallbackCountry,
+        string fallbackMarket)
+    {
+        using var db = CreateDatabase();
+        var previous = SavedImage(1);
+        previous.CreatedOn = PublicationDate;
+        previous.Name = "2026-01-08.jpg";
+        previous.Path = Path.Combine(WallpaperDirectory, previous.Name);
+        previous.Url = ImageUrl;
+        File.WriteAllText(previous.Path, "Existing wallpaper");
+        db.Images.Add(previous);
+        await db.SaveChangesAsync();
+
+        var requests = new List<string>();
+        var globalUnavailable = true;
+        var fallbackArchive = $"/HPImageArchive.aspx?format=js&idx=0&n=8&mkt={fallbackMarket}";
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requests.Add(path);
+            return path switch
+            {
+                ArchiveUrl => ArchiveResponse(),
+                "/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=ja-JP" =>
+                    ArchiveResponse("/th?id=OHR.TestWallpaper_JA-JP123_1920x1080.jpg"),
+                "/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=fr-CA" =>
+                    ArchiveResponse("/th?id=OHR.TestWallpaper_FR-CA123_1920x1080.jpg"),
+                _ when path == fallbackArchive => globalUnavailable
+                    ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    : ArchiveResponse("/th?id=OHR.TestWallpaper_ROW123_1920x1080.jpg"),
+                _ when request.RequestUri.AbsolutePath == "/th" => ImageResponse(),
+                _ => throw new AssertFailedException($"Unexpected request: {path}")
+            };
+        });
+        var clock = new TestClock(new DateTimeOffset(2026, 1, 8, 12, 0, 0, TimeSpan.Zero));
+        var settingsPath = _workspace.GetPath("appsettings.json");
+        File.WriteAllText(settingsPath, """{ "ApplicationSettings": { "WallpaperRegion": "ja-JP" } }""");
+        var settings = new SettingService(db, settingsPath).LoadData();
+        settings.BasePath = WallpaperDirectory;
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger, clock);
+        string? country = "US";
+        var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
+            action => action(), _ => { }, () => BingMarket.ResolveWindowsMarket(country, ["fr-FR", "hu-HU"]));
+        await viewModel.Initialization;
+        Assert.AreEqual("en-US", viewModel.BingEdition);
+        Assert.HasCount(1, viewModel.Images);
+
+        country = "JP";
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+        Assert.AreEqual("ja-JP", viewModel.BingEdition);
+        Assert.HasCount(2, viewModel.Images);
+        Assert.AreEqual(1, requests.Count(path => path.EndsWith("mkt=ja-JP", StringComparison.Ordinal)));
+
+        country = "CA";
+        await viewModel.RefreshAsync();
+        Assert.AreEqual("fr-CA", viewModel.BingEdition);
+        Assert.HasCount(3, viewModel.Images);
+
+        country = fallbackCountry;
+        await viewModel.RefreshAsync();
+        Assert.IsTrue(viewModel.CanRetryRefresh);
+        Assert.IsNull(viewModel.BingEdition);
+        Assert.HasCount(3, viewModel.Images);
+        Assert.AreEqual(previous.Id, viewModel.SelectedImage?.Id);
+
+        globalUnavailable = false;
+        await viewModel.RefreshAsync();
+        Assert.IsFalse(viewModel.CanRetryRefresh);
+        Assert.AreEqual("Global", viewModel.BingEdition);
+        Assert.AreEqual(2, requests.Count(path => path == fallbackArchive));
+
+        country = "JP";
+        await viewModel.RefreshAsync();
+        Assert.AreEqual("ja-JP", viewModel.BingEdition);
+        Assert.AreEqual(1, requests.Count(path => path.EndsWith("mkt=ja-JP", StringComparison.Ordinal)));
+
+        var history = await service.GetImagesPagedAsync();
+        Assert.HasCount(4, history);
+        Assert.AreEqual(4, history.Select(image => image.Path).Distinct().Count());
+        Assert.IsTrue(history.All(image => image.CreatedOn == PublicationDate && File.Exists(image.Path)));
+        Assert.AreEqual("Existing wallpaper", File.ReadAllText(previous.Path));
+        Assert.AreEqual(previous.Id, viewModel.SelectedImage?.Id);
     }
 
     [STATestMethod]
@@ -290,8 +375,7 @@ public class BingDownloaderServiceTests
         db.Images.Add(previous);
         await db.SaveChangesAsync();
 
-        const string archive = "/HPImageArchive.aspx?format=js&idx=0&n=2&mkt=en-US";
-        const string unavailableImage = "/th?id=OHR.UnavailableWallpaper";
+        const string unavailableImage = "/th?id=OHR.UnavailableWallpaper_EN-US123";
         var requests = new List<string>();
         using var handler = new StubHttpMessageHandler(request =>
         {
@@ -299,7 +383,7 @@ public class BingDownloaderServiceTests
             requests.Add(path);
             return path switch
             {
-                archive => ArchiveResponse((ImageUrl, today), (unavailableImage, today.AddDays(-1))),
+                ArchiveUrl => ArchiveResponse((ImageUrl, today), (unavailableImage, today.AddDays(-1))),
                 unavailableImage => new HttpResponseMessage(HttpStatusCode.NotFound),
                 ImageUrl => ImageResponse(),
                 _ => throw new AssertFailedException($"Unexpected request: {path}")
@@ -308,10 +392,10 @@ public class BingDownloaderServiceTests
         var settings = new ApplicationSettings { BasePath = WallpaperDirectory, InitialLoadingImageCount = 5 };
         var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
-            action => action(), _ => { }, () => today);
+            action => action(), _ => { }, () => "en-US");
 
         await viewModel.Initialization;
-        CollectionAssert.AreEqual(new[] { archive, unavailableImage, ImageUrl }, requests);
+        CollectionAssert.AreEqual(new[] { ArchiveUrl, unavailableImage, ImageUrl }, requests);
         await viewModel.RefreshAsync();
         Assert.HasCount(3, requests);
 
@@ -351,7 +435,7 @@ public class BingDownloaderServiceTests
             ? ImageResponse() : ArchiveResponse(ImageUrl, previous.CreatedOn.AddDays(1)));
         var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
-            action => action(), _ => { });
+            action => action(), _ => { }, () => "en-US");
         await viewModel.Initialization;
         CollectionAssert.AreEqual(new[] { previous.Id }, viewModel.Images.Select(image => image.Id).ToArray());
         Assert.AreEqual(unavailablePath, viewModel.UnavailableFolder);
@@ -424,27 +508,30 @@ public class BingDownloaderServiceTests
         settings.BasePath = WallpaperDirectory;
         var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var fileResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = false;
         using var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
         {
             if (request.RequestUri!.PathAndQuery != ImageUrl)
             {
-                return ArchiveResponse(ImageUrl, today);
+                return published ? ArchiveResponse(ImageUrl, today) : ArchiveResponse(history[0].Url, localDate);
             }
 
             requestStarted.TrySetResult();
             await fileResponse.Task.WaitAsync(cancellationToken);
             return ImageResponse();
         });
-        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger);
+        var clock = new TestClock(new DateTimeOffset(today.Ticks, TimeSpan.Zero).AddHours(7));
+        var service = new BingDownloaderService(db, settings, new StubHttpClientFactory(handler), _logger, clock);
         var viewModel = new MainViewModel(settings, service, NullLogger<MainViewModel>.Instance,
-            action => action(), _ => { }, () => localDate);
+            action => action(), _ => { }, () => "en-US");
         await viewModel.Initialization;
         Assert.HasCount(firstPageSize, viewModel.Images);
         viewModel.SelectedImage = viewModel.Images[^1];
         var selection = viewModel.SelectedImage;
         var collection = viewModel.Images;
 
-        localDate = today;
+        published = true;
+        clock.Now = clock.Now.AddHours(1);
         var refresh = viewModel.RefreshAsync();
         try
         {
@@ -509,7 +596,8 @@ public class BingDownloaderServiceTests
     [TestMethod]
     [DataRow("""{"images":[]}""")]
     [DataRow("""{"images":[{}]}""")]
-    public async Task MissingArchiveUrlStopsBeforeTheImageRequest(string archive)
+    [DataRow("""{"images":[{"url":"/th?id=OHR.FeedWithoutEdition"}]}""")]
+    public async Task UnidentifiedEditionStopsBeforeTheImageRequest(string archive)
     {
         using var db = CreateDatabase();
         using var handler = new StubHttpMessageHandler(request =>
@@ -680,7 +768,7 @@ public class BingDownloaderServiceTests
         request.RequestUri!.AbsolutePath == "/th" ? ImageResponse() : ArchiveResponse();
 
     private static async Task<ImageInfo?> DownloadSingleAsync(BingDownloaderService service) =>
-        await service.GetBingImagesAsync(1).SingleOrDefaultAsync();
+        await service.GetBingImagesAsync("en-US", _ => { }).SingleOrDefaultAsync();
 
     private static HttpResponseMessage ArchiveResponse(string imageUrl = ImageUrl, DateTime? publishedOn = null,
         string? urlBase = null) => ArchiveResponse([(imageUrl, publishedOn ?? PublicationDate)], urlBase);
@@ -699,6 +787,7 @@ public class BingDownloaderServiceTests
                     image.Url,
                     urlbase = urlBase,
                     startdate = image.PublishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+                    fullstartdate = image.PublishedOn.ToString("yyyyMMdd'0800'", CultureInfo.InvariantCulture),
                     title = "A wallpaper",
                     copyright = "Test copyright"
                 })
@@ -723,10 +812,17 @@ public class BingDownloaderServiceTests
         Name = $"{day}.jpg",
         Path = $"{day}.jpg",
         Headline = "Saved wallpaper",
-        Url = $"/th?id=Saved{day}",
+        Url = $"/th?id=OHR.Saved{day}_EN-US123_1920x1080.jpg",
         Copyright = "Test copyright",
         CreatedOn = new DateTime(2026, 1, 10).AddDays(-day)
     };
+
+    private sealed class TestClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {

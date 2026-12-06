@@ -30,7 +30,7 @@ public class MainViewModelTests
         await viewModel.Initialization;
         viewModel.SetWallpaperCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { "history:6", "download:2" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:en-US" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { newest, recent, older }, viewModel.Images);
         Assert.AreSame(recent, viewModel.SelectedImage);
         Assert.AreEqual(recent.Path, wallpaper);
@@ -44,7 +44,7 @@ public class MainViewModelTests
         var today = new DateTime(2026, 1, 10);
         var failed = CreateImage(today, "failed.jpg");
         var valid = CreateImage(today.AddDays(-1), "valid.jpg");
-        var downloader = new StubDownloader([failed, valid], _ => throw new AssertFailedException("Unexpected download."));
+        var downloader = new StubDownloader([failed, valid], _ => null);
         Exception failure = registryAccessDenied
             ? new UnauthorizedAccessException("Access to the desktop settings was denied.")
             : new Win32Exception(2);
@@ -57,7 +57,7 @@ public class MainViewModelTests
             }
 
             appliedWallpaper = path;
-        }, () => today);
+        });
         await viewModel.Initialization;
         List<GalleryFeedback> feedback = [];
         viewModel.AnnounceFeedback += feedback.Add;
@@ -81,7 +81,7 @@ public class MainViewModelTests
     [STATestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task UnavailableHistoryRequestsEightImagesAndIgnoresWallpaperCommandWithoutSelection(bool readFails)
+    public async Task UnavailableHistoryChecksBingAndIgnoresWallpaperCommandWithoutSelection(bool readFails)
     {
         var downloader = new StubDownloader([], _ => null, readFails);
         var viewModel = CreateViewModel(downloader, _ => Assert.Fail("A wallpaper was set without a selection."));
@@ -91,20 +91,21 @@ public class MainViewModelTests
         Assert.IsFalse(viewModel.OpenOnBingCommand.CanExecute(null));
         viewModel.SetWallpaperCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { "history:6", "download:8" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:en-US" }, downloader.Calls);
         Assert.IsEmpty(viewModel.Images);
         Assert.IsNull(viewModel.SelectedImage);
     }
 
     [STATestMethod]
-    public async Task InitializationSkipsDownloadsWhenHistoryIsCurrent()
+    public async Task InitializationUsesTheWindowsMarketWhenHistoryIsCurrent()
     {
         var latest = CreateImage(DateTime.Today, "latest.jpg");
-        var downloader = new StubDownloader([latest], _ => throw new AssertFailedException("Unexpected download."));
-        var viewModel = CreateViewModel(downloader, _ => { });
+        var downloader = new StubDownloader([latest], _ => null);
+        var viewModel = CreateViewModel(downloader, _ => { }, getWindowsMarket: () => "fr-CA");
         await viewModel.Initialization;
 
-        CollectionAssert.AreEqual(new[] { "history:6" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:fr-CA" }, downloader.Calls);
+        Assert.AreEqual("fr-CA", viewModel.BingEdition);
         Assert.AreSame(latest, viewModel.SelectedImage);
     }
 
@@ -112,11 +113,12 @@ public class MainViewModelTests
     public async Task InitializationStopsAfterDownloadFailureAndSelectsWallpaperAlreadyDownloaded()
     {
         var downloaded = CreateImage(DateTime.Today.AddDays(-7), "downloaded.jpg");
-        var downloader = new StubDownloader([], index => index == 7 ? downloaded : throw new IOException("Offline."));
+        var downloader = new StubDownloader([], index => index == 1 ? downloaded : throw new IOException("Offline."),
+            imageCount: 2);
         var viewModel = CreateViewModel(downloader, _ => { });
         await viewModel.Initialization;
 
-        CollectionAssert.AreEqual(new[] { "history:6", "download:8" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:en-US" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { downloaded }, viewModel.Images);
         Assert.AreSame(downloaded, viewModel.SelectedImage);
     }
@@ -140,7 +142,7 @@ public class MainViewModelTests
             retryStarted.TrySetResult();
             return download.Task.WaitAsync(cancellationToken);
         });
-        var viewModel = CreateViewModel(downloader, _ => { }, () => today);
+        var viewModel = CreateViewModel(downloader, _ => { });
         List<GalleryFeedback> announcements = [];
         viewModel.AnnounceFeedback += announcements.Add;
 
@@ -170,7 +172,8 @@ public class MainViewModelTests
         await viewModel.RefreshAsync();
         StringAssert.StartsWith(viewModel.RefreshStatus, "Last checked at ");
         Assert.IsNull(viewModel.GalleryRefreshStatus);
-        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:1" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:en-US", "download:en-US", "download:en-US" },
+            downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
         Assert.AreSame(previous, viewModel.SelectedImage);
         CollectionAssert.AreEqual(new[] { GalleryFeedback.Refresh }, announcements);
@@ -195,14 +198,14 @@ public class MainViewModelTests
 
             return current;
         });
-        var viewModel = CreateViewModel(downloader, _ => { }, () => today);
+        var viewModel = CreateViewModel(downloader, _ => { });
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreSame(viewModel.Initialization, viewModel.RefreshAsync());
         await viewModel.StopRefreshAsync().WaitAsync(TimeSpan.FromSeconds(5));
         CollectionAssert.AreEqual(new[] { previous }, viewModel.Images);
 
         await viewModel.RefreshAsync();
-        CollectionAssert.AreEqual(new[] { "history:6", "download:1", "download:1" }, downloader.Calls);
+        CollectionAssert.AreEqual(new[] { "history:6", "download:en-US", "download:en-US" }, downloader.Calls);
         CollectionAssert.AreEqual(new[] { current, previous }, viewModel.Images);
     }
 
@@ -210,7 +213,7 @@ public class MainViewModelTests
     public async Task PhotoActionsUseTheSavedPathAndUrlAndHandleAFileRemovedAfterSelection()
     {
         var image = CreateImage(DateTime.Today, "Previous folder image.jpg");
-        var downloader = new StubDownloader([image], _ => throw new AssertFailedException("Unexpected download."));
+        var downloader = new StubDownloader([image], _ => null);
         List<ProcessStartInfo> launches = [];
         List<GalleryFeedback> announcements = [];
         var viewModel = CreateViewModel(downloader, _ => Assert.Fail("Missing file was applied."), open: launches.Add);
@@ -269,7 +272,7 @@ public class MainViewModelTests
     }
 
     private MainViewModel CreateViewModel(StubDownloader downloader, Action<string> setWallpaper,
-        Func<DateTime>? getToday = null, Action<ProcessStartInfo>? open = null)
+        Action<ProcessStartInfo>? open = null, Func<string>? getWindowsMarket = null)
     {
         var settings = new ApplicationSettings
         {
@@ -277,17 +280,18 @@ public class MainViewModelTests
             InitialLoadingImageCount = 5
         };
         return new MainViewModel(settings, downloader, NullLogger<MainViewModel>.Instance,
-            action => action(), setWallpaper, getToday, open);
+            action => action(), setWallpaper, getWindowsMarket ?? (() => "en-US"), open);
     }
 
     private sealed class StubDownloader(List<ImageInfo> history, Func<int, CancellationToken, Task<ImageInfo?>> download,
-        bool readFails = false)
+        bool readFails = false, int imageCount = 1)
         : IBingDownloaderService
     {
         public List<string> Calls { get; } = [];
 
-        public StubDownloader(List<ImageInfo> history, Func<int, ImageInfo?> download, bool readFails = false)
-            : this(history, (index, _) => Task.FromResult(download(index)), readFails)
+        public StubDownloader(List<ImageInfo> history, Func<int, ImageInfo?> download, bool readFails = false,
+            int imageCount = 1)
+            : this(history, (index, _) => Task.FromResult(download(index)), readFails, imageCount)
         {
         }
 
@@ -298,11 +302,12 @@ public class MainViewModelTests
                 : Task.FromResult(history);
         }
 
-        public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(int count,
+        public async IAsyncEnumerable<ImageInfo> GetBingImagesAsync(string market, Action<string> reportEdition,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            Calls.Add($"download:{count}");
-            for (var index = count - 1; index >= 0; index--)
+            Calls.Add($"download:{market}");
+            reportEdition(market);
+            for (var index = imageCount - 1; index >= 0; index--)
             {
                 if (await download(index, cancellationToken) is { } image)
                 {

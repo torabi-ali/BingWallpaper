@@ -52,8 +52,11 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="LibraryLabel" Grid.ColumnSpan="2" Text="Saved wallpapers"
-                           FontWeight="SemiBold" Margin="0,0,0,4" />
+                <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,4">
+                    <TextBlock x:Name="LibraryLabel" Text="Saved wallpapers" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding BingEdition, StringFormat=Bing edition: {0}, TargetNullValue=''}"
+                               Style="{StaticResource GalleryStatusText}" />
+                </StackPanel>
                 <ListBox x:Name="PhotoList" Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding Images}"
                          SelectedItem="{Binding SelectedImage}"
                          AutomationProperties.Name="{Binding Text, ElementName=LibraryLabel}"

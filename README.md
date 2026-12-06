@@ -21,6 +21,10 @@ cannot be read, the app downloads the standard image. To use the standard image 
 downloads, clear **Prefer UHD** in **Wallpaper setup…** and select **Save**.
 Previously saved wallpapers keep their original files.
 
+Wallpaper downloads follow your Windows country or region and preferred languages. Changes take
+effect on the next refresh. The gallery shows the edition Bing returned, including **Global**
+when Bing supplies its global feed.
+
 ## Update and uninstall
 
 Right-click the system tray icon and choose **Manage app > Check for app updates** to install a

@@ -7,6 +7,9 @@ public record BingImageDto
     [JsonPropertyName("startdate")]
     public string? StartDate { get; set; }
 
+    [JsonPropertyName("fullstartdate")]
+    public string? FullStartDate { get; set; }
+
     public string? Url { get; set; }
 
     [JsonPropertyName("urlbase")]

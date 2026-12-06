@@ -23,7 +23,7 @@ public class MainViewModel : BaseViewModel
     private readonly ILogger<MainViewModel> _logger;
     private readonly Action<Action> _dispatch;
     private readonly Action<string> _setWallpaper;
-    private readonly Func<DateTime> _getToday;
+    private readonly Func<string> _getWindowsMarket;
     private readonly Action<ProcessStartInfo> _open;
     private readonly ObservableCollection<ImageInfo> _images = [];
 
@@ -31,6 +31,7 @@ public class MainViewModel : BaseViewModel
     private Task _refreshTask;
     private bool _announceRefreshResult;
     private bool _refreshSucceeded;
+    private string? _requestedMarket;
     private Task _historyTask = Task.CompletedTask;
     private ImageInfo? _historyCursor;
     private bool _hasMoreHistory = true;
@@ -62,6 +63,7 @@ public class MainViewModel : BaseViewModel
     }
 
     public string? UnavailableFolder { get; private set; }
+    public string? BingEdition { get; private set; }
     public bool CanRetryRefresh { get; private set; }
     public string? HistoryStatus { get; private set; }
     public string? PhotoStatus { get; private set; }
@@ -100,14 +102,14 @@ public class MainViewModel : BaseViewModel
 
     internal MainViewModel(ApplicationSettings settings, IBingDownloaderService downloader,
         ILogger<MainViewModel> logger, Action<Action> dispatch, Action<string> setWallpaper,
-        Func<DateTime>? getToday = null, Action<ProcessStartInfo>? open = null)
+        Func<string>? getWindowsMarket = null, Action<ProcessStartInfo>? open = null)
     {
         _settings = settings;
         _downloader = downloader;
         _logger = logger;
         _dispatch = dispatch;
         _setWallpaper = setWallpaper;
-        _getToday = getToday ?? (() => DateTime.Today);
+        _getWindowsMarket = getWindowsMarket ?? BingMarket.GetWindowsMarket;
         _open = open ?? (info => { using var process = Process.Start(info); });
 
         Images = new ReadOnlyObservableCollection<ImageInfo>(_images);
@@ -223,15 +225,9 @@ public class MainViewModel : BaseViewModel
 
     private async Task RefreshCoreAsync(CancellationToken cancellationToken)
     {
-        var imageCount = 0;
-        var today = _getToday();
         var folder = _settings.BasePath;
-        _dispatch(() =>
-        {
-            imageCount = _images.Count == 0 ? IBingDownloaderService.ArchiveImageLimit
-                : Math.Clamp((today - _images[0].CreatedOn.Date).Days, 0, IBingDownloaderService.ArchiveImageLimit);
-            UpdateRefreshStatus(_images.Count == 0 ? "Getting your first wallpapers…" : "Checking wallpapers…");
-        });
+        _dispatch(() => UpdateRefreshStatus(_images.Count == 0
+            ? "Getting your first wallpapers…" : "Checking wallpapers…"));
 
         try
         {
@@ -242,10 +238,7 @@ public class MainViewModel : BaseViewModel
                 return;
             }
 
-            if (imageCount > 0)
-            {
-                await Task.Run(() => DownloadImagesAsync(imageCount, cancellationToken), cancellationToken);
-            }
+            await Task.Run(() => DownloadImagesAsync(cancellationToken), cancellationToken);
 
             FinishRefresh($"Last checked at {DateTime.Now:t}", succeeded: true);
         }
@@ -283,12 +276,23 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private async Task DownloadImagesAsync(int imageCount, CancellationToken cancellationToken)
+    private async Task DownloadImagesAsync(CancellationToken cancellationToken)
     {
+        var market = _getWindowsMarket();
+        _dispatch(() =>
+        {
+            if (_requestedMarket != market)
+            {
+                _requestedMarket = market;
+                SetBingEdition(null);
+            }
+        });
+
         List<ImageInfo> downloaded = [];
         try
         {
-            await foreach (var image in _downloader.GetBingImagesAsync(imageCount, cancellationToken))
+            await foreach (var image in _downloader.GetBingImagesAsync(market,
+                edition => _dispatch(() => SetBingEdition(BingMarket.EditionName(edition))), cancellationToken))
             {
                 downloaded.Add(image);
             }
@@ -299,6 +303,15 @@ public class MainViewModel : BaseViewModel
             {
                 _dispatch(() => MergeImages(downloaded));
             }
+        }
+    }
+
+    private void SetBingEdition(string? edition)
+    {
+        if (BingEdition != edition)
+        {
+            BingEdition = edition;
+            RaisePropertyChanged(nameof(BingEdition));
         }
     }
 
