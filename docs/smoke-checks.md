@@ -31,7 +31,8 @@ and wallpaper changes.
   five minutes of the failed pass and the missing wallpaper appears once in the history.
 - Unavailable archive image. Start with history two days behind. Serve both recent entries in
   one archive response. Return 404 for yesterday's JPEG and serve today's JPEG. Check that the
-  same refresh saves today's JPEG with Bing's publication date and shows one history entry for it.
+  same refresh saves today's JPEG as `yyyyMMdd.jpg` using Bing's publication date and shows one
+  history entry for it.
   Check the log for one 404 for yesterday. Let another refresh run and confirm there is still one
   JPEG and one history entry for today.
 - Wallpaper setup. Save settings and confirm `appsettings.json` in the active app data folder
@@ -68,15 +69,21 @@ and wallpaper changes.
    keeps its aspect ratio, and the buttons fit. Scroll to the end of the credit and copy its last
    line. Confirm the list keeps its selection, scroll position, and focus as the layout changes.
 3. Use Narrator and the keyboard to move through the gallery. Check the list name, full date and
-   title of each row, selection, and action names. Check that the dates use the Windows regional
-   format. Check that the **Set as wallpaper** label has no underscore. Press **Alt+S** to apply a
-   valid image. Check the desktop and the **Wallpaper set** toast. Confirm that it disappears
+   title of each row, selection, and action names. In the test profile, change the Windows short
+   date, long date, and short time formats, then restart the app. Check the date in the list and
+   caption, the date Narrator reads for the row, and the refresh time in the tray tooltip.
+   Check that the **Set as wallpaper** label has no underscore. Press **Alt+S** to apply a valid
+   image. Check the desktop and the **Wallpaper set** toast. Confirm that it disappears
    automatically, the keyboard focus stays in place, and Narrator announces the result once.
 4. With a photo selected, rename its JPEG in File Explorer. Check that the gallery shows its path
    and disables **Set as wallpaper** and **Show in folder**. Restore the file. Check that **Show
    in folder** selects it in its original folder, including after changing **Wallpaper folder**. Check
    that **Open image on Bing** opens the selected photo and remains available if its JPEG is missing.
-5. Make Bing unavailable, then run a refresh with and without saved photos. Check that the gallery
+5. Select a photo downloaded with a valid HTTPS Bing search link. Check that **Learn about this
+   photo** opens the search results and **Open image on Bing** opens the image. Select a photo
+   with an invalid search link, then a photo saved before search links were added. In both cases,
+   check that **Learn about this photo** disappears and **Open image on Bing** remains available.
+6. Make Bing unavailable, then run a refresh with and without saved photos. Check that the gallery
    shows the last attempt and **Retry** and that saved photos are usable. Reconnect and retry.
    Check for a brief **Wallpapers checked** toast. Confirm that the footer closes, the gallery
    uses the space again, and the tray tooltip shows the last check time. Verify that scheduled

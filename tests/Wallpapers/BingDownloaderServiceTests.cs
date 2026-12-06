@@ -36,12 +36,13 @@ public class BingDownloaderServiceTests
     public async Task DownloadSavesFileAndMetadataAndSkipsExistingUrl(string cultureName)
     {
         using var db = CreateDatabase();
+        const string copyrightLink = "https://www.bing.com/search?q=wallpaper&form=hpcapt";
         var requests = new List<string>();
         using var handler = new StubHttpMessageHandler(request =>
         {
             var path = request.RequestUri!.PathAndQuery;
             requests.Add(path);
-            return path == ImageUrl ? ImageResponse() : ArchiveResponse();
+            return path == ImageUrl ? ImageResponse() : ArchiveResponse(copyrightLink: copyrightLink);
         });
         var service = CreateService(db, handler);
 
@@ -64,13 +65,41 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(ImageUrl, image.Url);
         Assert.AreEqual("A wallpaper", image.Headline);
         Assert.AreEqual("Test copyright", image.Copyright);
+        Assert.AreEqual(copyrightLink, image.CopyrightLink);
         Assert.AreEqual(PublicationDate, image.CreatedOn);
-        Assert.AreEqual("2026-01-08.jpg", image.Name);
+        Assert.AreEqual("20260108.jpg", image.Name);
         Assert.AreEqual(Path.Combine(WallpaperDirectory, image.Name), image.Path);
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(image.Path));
-        Assert.AreEqual(image.Id, (await db.Images.AsNoTracking().SingleAsync()).Id);
+        var saved = (await service.GetImagesPagedAsync()).Single();
+        Assert.AreEqual(image.Id, saved.Id);
+        Assert.AreEqual(copyrightLink, saved.CopyrightLink);
         Assert.IsNull(duplicate);
         Assert.IsEmpty(_logger.Errors);
+    }
+
+    [TestMethod]
+    public async Task UpgradingHistoryPreservesPhotosSavedBeforeCopyrightLinks()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync("00000000000000_Initial");
+        var oldImage = SavedImage(1);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Images (Name, Path, Headline, Url, Copyright, CreatedOn)
+            VALUES ({oldImage.Name}, {oldImage.Path}, {oldImage.Headline}, {oldImage.Url},
+                {oldImage.Copyright}, {oldImage.CreatedOn})
+            """);
+
+        await db.Database.MigrateAsync();
+
+        using var handler = new StubHttpMessageHandler(_ => throw new AssertFailedException("Unexpected HTTP request."));
+        var saved = (await CreateService(db, handler).GetImagesPagedAsync()).Single();
+        Assert.AreEqual(oldImage.Name, saved.Name);
+        Assert.AreEqual(oldImage.Path, saved.Path);
+        Assert.AreEqual(oldImage.Headline, saved.Headline);
+        Assert.AreEqual(oldImage.Url, saved.Url);
+        Assert.AreEqual(oldImage.Copyright, saved.Copyright);
+        Assert.AreEqual(oldImage.CreatedOn, saved.CreatedOn);
+        Assert.IsNull(saved.CopyrightLink);
     }
 
     [TestMethod]
@@ -210,7 +239,7 @@ public class BingDownloaderServiceTests
         using var db = CreateDatabase();
         var previous = SavedImage(1);
         previous.CreatedOn = PublicationDate;
-        previous.Name = "2026-01-08.jpg";
+        previous.Name = "20260108.jpg";
         previous.Path = Path.Combine(WallpaperDirectory, previous.Name);
         File.WriteAllText(previous.Path, "Existing wallpaper");
         db.Images.Add(previous);
@@ -224,7 +253,7 @@ public class BingDownloaderServiceTests
         Assert.IsNotNull(saved);
         Assert.IsNull(duplicate);
         Assert.AreEqual(PublicationDate, saved.CreatedOn);
-        Assert.AreEqual("2026-01-08-2.jpg", saved.Name);
+        Assert.AreEqual("20260108-2.jpg", saved.Name);
         Assert.AreEqual("Existing wallpaper", File.ReadAllText(previous.Path));
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
         Assert.AreEqual(2, await db.Images.CountAsync());
@@ -358,7 +387,8 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(1, requests.Count(path => path.EndsWith("mkt=ja-JP", StringComparison.Ordinal)));
 
         var history = await service.GetImagesPagedAsync();
-        Assert.HasCount(4, history);
+        CollectionAssert.AreEquivalent(new[] { "2026-01-08.jpg", "20260108.jpg", "20260108-2.jpg", "20260108-3.jpg" },
+            history.Select(image => image.Name).ToArray());
         Assert.AreEqual(4, history.Select(image => image.Path).Distinct().Count());
         Assert.IsTrue(history.All(image => image.CreatedOn == PublicationDate && File.Exists(image.Path)));
         Assert.AreEqual("Existing wallpaper", File.ReadAllText(previous.Path));
@@ -403,13 +433,13 @@ public class BingDownloaderServiceTests
         Assert.IsInstanceOfType<HttpRequestException>(error.Exception);
         Assert.AreEqual(HttpStatusCode.NotFound, ((HttpRequestException)error.Exception).StatusCode);
         StringAssert.Contains(error.Message, "requesting the image from Bing");
-        StringAssert.Contains(error.Message, $"{today.AddDays(-1):yyyy-MM-dd}");
+        StringAssert.Contains(error.Message, today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
         var history = await service.GetImagesPagedAsync();
         CollectionAssert.AreEqual(new[] { ImageUrl, previous.Url }, history.Select(image => image.Url).ToArray());
         var saved = history[0];
         Assert.AreEqual(today, saved.CreatedOn);
-        Assert.AreEqual($"{today:yyyy-MM-dd}.jpg", saved.Name);
+        Assert.AreEqual(today.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".jpg", saved.Name);
         CollectionAssert.AreEqual(new[] { saved.Path }, Directory.GetFiles(WallpaperDirectory));
         CollectionAssert.AreEqual(ImageBytes, File.ReadAllBytes(saved.Path));
         CollectionAssert.AreEqual(new[] { saved.Id, previous.Id },
@@ -695,7 +725,7 @@ public class BingDownloaderServiceTests
     public async Task LockedWallpaperKeepsItsFileAndLeavesNoHistory()
     {
         using var db = CreateDatabase();
-        var path = Path.Combine(WallpaperDirectory, "2026-01-08.jpg");
+        var path = Path.Combine(WallpaperDirectory, "20260108.jpg");
         const string priorContents = "Previous wallpaper";
         File.WriteAllText(path, priorContents);
         using var locked = File.OpenRead(path);
@@ -719,7 +749,7 @@ public class BingDownloaderServiceTests
             CREATE TRIGGER RejectImage BEFORE INSERT ON Images
             BEGIN SELECT RAISE(ABORT, 'Test write failure'); END;
             """);
-        var path = Path.Combine(WallpaperDirectory, "2026-01-08.jpg");
+        var path = Path.Combine(WallpaperDirectory, "20260108.jpg");
         const string priorContents = "Previous wallpaper";
         if (hasPriorFile)
         {
@@ -771,12 +801,14 @@ public class BingDownloaderServiceTests
         await service.GetBingImagesAsync("en-US", _ => { }).SingleOrDefaultAsync();
 
     private static HttpResponseMessage ArchiveResponse(string imageUrl = ImageUrl, DateTime? publishedOn = null,
-        string? urlBase = null) => ArchiveResponse([(imageUrl, publishedOn ?? PublicationDate)], urlBase);
+        string? urlBase = null, string? copyrightLink = null) =>
+        ArchiveResponse([(imageUrl, publishedOn ?? PublicationDate)], urlBase, copyrightLink);
 
     private static HttpResponseMessage ArchiveResponse(params (string Url, DateTime PublishedOn)[] images) =>
-        ArchiveResponse(images, null);
+        ArchiveResponse(images, null, null);
 
-    private static HttpResponseMessage ArchiveResponse((string Url, DateTime PublishedOn)[] images, string? urlBase)
+    private static HttpResponseMessage ArchiveResponse((string Url, DateTime PublishedOn)[] images, string? urlBase,
+        string? copyrightLink)
     {
         return new HttpResponseMessage
         {
@@ -789,7 +821,8 @@ public class BingDownloaderServiceTests
                     startdate = image.PublishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
                     fullstartdate = image.PublishedOn.ToString("yyyyMMdd'0800'", CultureInfo.InvariantCulture),
                     title = "A wallpaper",
-                    copyright = "Test copyright"
+                    copyright = "Test copyright",
+                    copyrightlink = copyrightLink
                 })
             })
         };

@@ -14,5 +14,7 @@ public class ImageInfo
 
     public required string Copyright { get; set; }
 
+    public string? CopyrightLink { get; set; }
+
     public DateTime CreatedOn { set; get; }
 }

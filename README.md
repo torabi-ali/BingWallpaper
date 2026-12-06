@@ -25,6 +25,10 @@ Wallpaper downloads follow your Windows country or region and preferred language
 effect on the next refresh. The gallery shows the edition Bing returned, including **Global**
 when Bing supplies its global feed.
 
+Gallery dates and refresh times use your Windows regional format. New JPEG filenames use Bing's
+publication date in `yyyyMMdd` format, such as `20261206.jpg`. If several photos share a date,
+additional files get a suffix such as `20261206-2.jpg`. Saved photos keep their original names.
+
 ## Update and uninstall
 
 Right-click the system tray icon and choose **Manage app > Check for app updates** to install a
@@ -42,8 +46,9 @@ your history in the new app, you can uninstall the old version from Windows.
 
 Select a photo to see its date and credit. Use **Load older wallpapers** for more history.
 Use **Set as wallpaper** to apply it, **Show in folder** to select the saved JPEG in File Explorer,
-or **Open image on Bing** to open the image in your browser. You can still use saved photos when
-Bing is unavailable. Select **Retry** to check again.
+or **Open image on Bing** to open the image in your browser. If the photo has a saved Bing search
+link, use **Learn about this photo** to open results about its subject. You can still use saved
+photos when Bing is unavailable. Select **Retry** to check again.
 After you set a wallpaper, a short message appears in the gallery and closes automatically.
 
 ## Set up a Windows slideshow

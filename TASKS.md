@@ -34,23 +34,6 @@
 
 ## Open
 
-### T-033 Link to Bing results about the selected photo
-
-- **Task** — Add **Learn about this photo** to open Bing search results about the photo's subject.
-- **Start with** — [BingImageDto.cs](src/Wallpapers/BingImageDto.cs),
-  [BingDownloaderService.cs](src/Wallpapers/BingDownloaderService.cs), and
-  [MainViewModel.cs](src/Wallpapers/MainViewModel.cs).
-- **Completion criteria**
-  - [ ] Save the optional `copyrightlink` with each new wallpaper and open it only if it is an
-    HTTPS link to Bing.
-  - [ ] Hide the details action when the link is missing or invalid. Keep **Open image on Bing**
-    available for eligible saved photos, including photos saved before the update.
-  - [ ] Verify the gallery actions with a valid link, an invalid link, and an older history row.
-- **Verification** — On 6 December 2026, U.S. and Japanese `copyrightlink` values opened Bing
-  searches for Fisherman's Bastion. [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
-- **Status** — Open
-- **Blocked by** — None
-
 ### T-032 Review the name and distribution terms for a public release
 
 - **Task** — Choose a public app name and review Microsoft's terms for the bundled Windows
@@ -314,6 +297,15 @@
 
 ## Done
 
+### T-038 Use compact publication dates in wallpaper filenames
+
+- **Result** — New JPEG filenames use Bing's publication date in `yyyyMMdd` format. Photos
+  with the same date use numeric suffixes. Saved photos keep their original names.
+- **Verification** — The solution built without warnings and all 145 tests passed. Tests covered
+  filenames with UK and Thai formats, earlier files, and same-day photos. An off-screen WPF check
+  verified list and caption dates, the row automation name, and the refresh time supplied to the
+  tray tooltip with the system format and custom Thai formats.
+
 ### T-037 Fetch recent Bing wallpaper metadata in one request
 
 - **Result** — The downloader reads up to eight entries from one JSON archive request. It uses
@@ -339,6 +331,17 @@
   changes while the app was running.
   [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed] · [Global feed][bing-global-feed] ·
   [Interactive smoke checks](docs/smoke-checks.md#wallpaper-setup-and-slideshow)
+
+### T-033 Link to Bing results about the selected photo
+
+- **Result** — New wallpapers save the optional `copyrightlink`. The gallery shows **Learn about
+  this photo** when the selected photo has a valid absolute HTTPS Bing link. Eligible older
+  photos still offer **Open image on Bing**.
+- **Verification** — The solution built without warnings and all 145 tests passed. Tests covered
+  saving the link and upgrading an existing database. An off-screen WPF check used a test launcher
+  to verify button visibility and launch requests for valid, invalid, and pre-update photos.
+  On 6 December 2026, the U.S. and Japanese feeds supplied search links for Fisherman's Bastion.
+  [U.S. feed][bing-us-feed] · [Japan feed][bing-japan-feed]
 
 ### T-030 Free gallery space after a successful refresh
 

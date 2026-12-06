@@ -199,6 +199,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
                 Headline = title,
                 Url = metadata.Url,
                 Copyright = copyright,
+                CopyrightLink = metadata.CopyrightLink,
                 CreatedOn = createdOn
             };
 
@@ -352,7 +353,7 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
     private async Task<string> GetWallpaperPathAsync(DateTime publishedOn, CancellationToken cancellationToken)
     {
         var folder = settings.BasePath;
-        var date = publishedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var date = publishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var path = Path.Combine(folder, date + ".jpg");
         var suffix = 1;
 

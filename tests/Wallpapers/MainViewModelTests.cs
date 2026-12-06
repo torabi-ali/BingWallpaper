@@ -255,6 +255,45 @@ public class MainViewModelTests
         viewModel.OpenOnBingCommand.Execute(null);
     }
 
+    [STATestMethod]
+    [DataRow(null, DisplayName = "History without a search link")]
+    [DataRow("")]
+    [DataRow("/search?q=wallpaper")]
+    [DataRow("http://www.bing.com/search?q=wallpaper")]
+    [DataRow("https://bing.com.example.com/search?q=wallpaper")]
+    [DataRow("https://notbing.com/search?q=wallpaper")]
+    [DataRow("https://bing.com@example.com/search?q=wallpaper")]
+    [DataRow("https://example.com@www.bing.com/search?q=wallpaper")]
+    [DataRow("file:///C:/wallpaper.jpg")]
+    [DataRow("https://www.bing.com/search?q=test photo")]
+    public async Task PhotoDetailsFollowTheSelectedBingSearchLink(string? unusableLink)
+    {
+        var today = DateTime.Today;
+        var linked = CreateImage(today, "linked.jpg");
+        linked.CopyrightLink = "https://www.bing.com/search?q=test+photo&form=hpcapt";
+        var previous = CreateImage(today.AddDays(-1), "previous.jpg");
+        previous.CopyrightLink = unusableLink;
+        var downloader = new StubDownloader([linked, previous], _ => null);
+        List<ProcessStartInfo> launches = [];
+        var viewModel = CreateViewModel(downloader, _ => { }, open: launches.Add);
+        await viewModel.Initialization;
+
+        Assert.IsTrue(viewModel.CanLearnAboutPhoto);
+        Assert.IsTrue(viewModel.LearnAboutPhotoCommand.CanExecute(null));
+        viewModel.LearnAboutPhotoCommand.Execute(null);
+
+        viewModel.SelectedImage = previous;
+        Assert.IsFalse(viewModel.CanLearnAboutPhoto);
+        Assert.IsFalse(viewModel.LearnAboutPhotoCommand.CanExecute(null));
+        viewModel.LearnAboutPhotoCommand.Execute(null);
+        Assert.IsTrue(viewModel.OpenOnBingCommand.CanExecute(null));
+        viewModel.OpenOnBingCommand.Execute(null);
+
+        CollectionAssert.AreEqual(new[] { linked.CopyrightLink, $"https://bing.com{previous.Url}" },
+            launches.Select(launch => launch.FileName).ToArray());
+        Assert.IsTrue(launches.All(launch => launch.UseShellExecute));
+    }
+
     private ImageInfo CreateImage(DateTime createdOn, string name)
     {
         var path = _workspace.GetPath(name);

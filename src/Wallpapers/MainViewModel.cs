@@ -38,6 +38,7 @@ public class MainViewModel : BaseViewModel
     private bool _isLoadingHistory;
     private ImageInfo? _selectedImage;
     private Uri? _selectedBingUri;
+    private Uri? _selectedPhotoDetailsUri;
     private bool _selectedFileExists;
 
     public ReadOnlyObservableCollection<ImageInfo> Images { get; }
@@ -45,6 +46,7 @@ public class MainViewModel : BaseViewModel
     public RelayCommand SetWallpaperCommand { get; }
     public RelayCommand ShowInFolderCommand { get; }
     public RelayCommand OpenOnBingCommand { get; }
+    public RelayCommand LearnAboutPhotoCommand { get; }
     public RelayCommand RetryRefreshCommand { get; }
     public RelayCommand ChooseFolderCommand { get; }
 
@@ -68,6 +70,7 @@ public class MainViewModel : BaseViewModel
     public string? HistoryStatus { get; private set; }
     public string? PhotoStatus { get; private set; }
     public string? PreviewPath => _selectedFileExists ? SelectedImage?.Path : null;
+    public bool CanLearnAboutPhoto => _selectedPhotoDetailsUri is not null;
 
     public Task Initialization { get; }
 
@@ -85,9 +88,11 @@ public class MainViewModel : BaseViewModel
 
             _selectedImage = value;
             _selectedBingUri = GetBingImageUri(value?.Url);
+            _selectedPhotoDetailsUri = GetBingPhotoDetailsUri(value?.CopyrightLink);
             _selectedFileExists = value is not null && File.Exists(value.Path);
             RaisePropertyChanged(nameof(SelectedImage));
             RaisePropertyChanged(nameof(PreviewPath));
+            RaisePropertyChanged(nameof(CanLearnAboutPhoto));
             UpdatePhotoStatus(GetMissingFileStatus(), announce: !_selectedFileExists);
             CommandManager.InvalidateRequerySuggested();
         }
@@ -119,7 +124,10 @@ public class MainViewModel : BaseViewModel
             "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), _ => _selectedFileExists);
         ShowInFolderCommand = new RelayCommand(_ => RunFileAction(ShowInFolder,
             "Could not show the wallpaper in File Explorer."), _ => _selectedFileExists);
-        OpenOnBingCommand = new RelayCommand(_ => OpenOnBing(), _ => _selectedBingUri is not null);
+        OpenOnBingCommand = new RelayCommand(_ => OpenBingLink(_selectedBingUri,
+            "Could not open the image on Bing."), _ => _selectedBingUri is not null);
+        LearnAboutPhotoCommand = new RelayCommand(_ => OpenBingLink(_selectedPhotoDetailsUri,
+            "Could not open the photo details on Bing."), _ => CanLearnAboutPhoto);
         RetryRefreshCommand = new RelayCommand(async _ => await RefreshAsync(announceResult: true),
             _ => CanRetryRefresh);
         ChooseFolderCommand = new RelayCommand(_ => App.ShowWallpaperSetup(focusFolder: true),
@@ -372,9 +380,9 @@ public class MainViewModel : BaseViewModel
         UseShellExecute = true
     });
 
-    private void OpenOnBing()
+    private void OpenBingLink(Uri? uri, string failureMessage)
     {
-        if (_selectedBingUri is not { } uri)
+        if (uri is null)
         {
             return;
         }
@@ -385,8 +393,9 @@ public class MainViewModel : BaseViewModel
         }
         catch (Win32Exception ex)
         {
-            _logger.LogWarning(ex, "Could not open the Bing image {ImageUrl}. {FailureReason}", uri, ex.Message);
-            UpdatePhotoStatus($"Could not open the image on Bing. {ex.Message}", announce: true);
+            _logger.LogWarning(ex, "{WallpaperActionFailure} {BingUrl}. {FailureReason}", failureMessage, uri,
+                ex.Message);
+            UpdatePhotoStatus($"{failureMessage} {ex.Message}", announce: true);
         }
     }
 
@@ -394,15 +403,25 @@ public class MainViewModel : BaseViewModel
     {
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(BingUri, url, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
-            || uri.UserInfo.Length != 0
-            || !(uri.Host.Equals("bing.com", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".bing.com", StringComparison.OrdinalIgnoreCase)))
+            || !IsBingLink(uri))
         {
             return null;
         }
 
         return uri;
     }
+
+    private static Uri? GetBingPhotoDetailsUri(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.IsWellFormedOriginalString()
+            && uri.Scheme == Uri.UriSchemeHttps
+            && IsBingLink(uri)
+            ? uri
+            : null;
+
+    private static bool IsBingLink(Uri uri) => uri.UserInfo.Length == 0
+        && (uri.Host.Equals("bing.com", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".bing.com", StringComparison.OrdinalIgnoreCase));
 
     private string? GetMissingFileStatus() => SelectedImage is { } image && !_selectedFileExists
         ? $"Wallpaper file unavailable. Select another image. {image.Path}"

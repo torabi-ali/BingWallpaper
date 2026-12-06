@@ -13,6 +13,7 @@
                 <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <wallpapers:WallpaperImageConverter x:Key="WallpaperImage" />
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
             <Style x:Key="GalleryStatusText" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
@@ -164,7 +165,10 @@
                         <AccessText>_Set as wallpaper</AccessText>
                     </Button>
                     <Button Command="{Binding ShowInFolderCommand}" Content="Show in _folder" Margin="0,0,6,2" />
-                    <Button Command="{Binding OpenOnBingCommand}" Content="Open image on _Bing" Margin="0,0,0,2" />
+                    <Button Command="{Binding OpenOnBingCommand}" Content="Open image on _Bing" Margin="0,0,6,2" />
+                    <Button Command="{Binding LearnAboutPhotoCommand}" Content="_Learn about this photo"
+                            Visibility="{Binding CanLearnAboutPhoto, Converter={StaticResource BooleanToVisibility}}"
+                            Margin="0,0,0,2" />
                 </WrapPanel>
                 <ScrollViewer x:Name="PhotoStatusScroll" Grid.Row="3" MaxHeight="48"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
