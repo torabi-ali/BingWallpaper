@@ -34,6 +34,48 @@
 
 ## Open
 
+### T-033 Add a photo details link to the gallery
+
+- **Task** — Add **Learn about this photo** to open the Bing details link for the selected wallpaper.
+- **Start with** — [BingImageDto.cs](src/Wallpapers/BingImageDto.cs),
+  [BingDownloaderService.cs](src/Wallpapers/BingDownloaderService.cs), and
+  [MainViewModel.cs](src/Wallpapers/MainViewModel.cs).
+- **Completion criteria**
+  - [ ] Save the optional `copyrightlink` with each new wallpaper and open it only if it is an
+    HTTPS link to Bing.
+  - [ ] Hide the details action when the link is missing or invalid. Keep **Open image on Bing**
+    available for eligible saved photos, including photos saved before the update.
+  - [ ] Verify the gallery actions with a valid link, an invalid link, and an older history row.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-032 Review the name and distribution terms for a public release
+
+- **Task** — Choose a public app name and review Microsoft's terms for the bundled Windows
+  runtime and the use of Bing photos.
+- **Start with** — [Microsoft's Bing Wallpaper app][official-bing-wallpaper],
+  [Windows .NET license information][windows-runtime-license], and the
+  [Microsoft Services Agreement][bing-services-agreement].
+- **Completion criteria**
+  - [ ] Choose a public name and icon that distinguish this app from Microsoft's app. The current
+    icon uses the Bing logo. Plan how the new name appears in File Explorer, GitHub Releases,
+    and Windows Installed apps.
+  - [ ] Confirm the distribution terms for the Windows runtime and the use of Bing photos.
+    Record any changes needed for the public binary and decide how to sign it.
+- **Status** — Open
+- **Blocked by** — None
+
+### T-031 Polish the Windows release metadata and license information
+
+- **Task** — Align the app's publisher, description, version, license, and install instructions.
+- **Start with** — `src/BingWallpaper.csproj`, [LICENSE.txt](LICENSE.txt), and [README.md](README.md).
+- **Completion criteria**
+  - [ ] Check the product name, publisher, description, copyright, and version in the published EXE.
+  - [ ] Make the version, MIT license, and dependency notices available from the system tray.
+  - [ ] Verify the solution build, tests, and Windows x64 single-file publish.
+- **Status** — In progress
+- **Blocked by** — None
+
 ### T-024 Add Wallpaper setup and connect Windows slideshow setup
 
 - **Task** — Replace the Settings window with Wallpaper setup. Implement the accessible folder picker and slideshow
@@ -436,5 +478,8 @@
   Each failure left one log entry after shutdown. The installed log path was checked in code.
 
 [tray]: https://learn.microsoft.com/en-us/windows/win32/shell/notification-area
+[official-bing-wallpaper]: https://www.microsoft.com/en-us/download/details.aspx?id=101202
+[windows-runtime-license]: https://github.com/dotnet/core/blob/main/license-information-windows.md
+[bing-services-agreement]: https://www.microsoft.com/en-us/servicesagreement
 [single-file]: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview
 [wpf-trimming]: https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities#wpf

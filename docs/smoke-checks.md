@@ -136,6 +136,11 @@ and wallpaper changes.
 
 ## Windows appearance
 
+- Open **About BingWallpaper…** from the tray, including while the gallery is hidden. Compare the
+  version with the executable's **Properties > Details**. With the network disconnected, use the
+  keyboard to switch between **App license** and **Third-party notices**. Check that you can read,
+  scroll, and copy the text in either tab. Press Escape and reopen About from the tray.
+
 1. In Windows Settings, go to **Personalization > Colors**. Set the app mode to **Light** and
    choose a manual accent color. Open BingWallpaper and then open Wallpaper setup. Check the surfaces
    and text in both windows.

@@ -55,6 +55,20 @@ jobs:
           if ($fileTag -cne $env:GITHUB_REF_NAME) {
               throw "Executable version '$fileTag' must match release tag '$env:GITHUB_REF_NAME'."
           }
+          $project = dotnet msbuild .\src\BingWallpaper.csproj -nologo -p:Configuration=Release `
+              '-getProperty:Product,Company,AssemblyTitle,Copyright,Version' | ConvertFrom-Json
+          $expected = @{
+              ProductName = $project.Properties.Product
+              CompanyName = $project.Properties.Company
+              FileDescription = $project.Properties.AssemblyTitle
+              LegalCopyright = $project.Properties.Copyright
+              ProductVersion = $project.Properties.Version
+          }
+          foreach ($field in $expected.Keys) {
+              if (!$expected[$field] -or $version.$field -cne $expected[$field]) {
+                  throw "Executable $field is '$($version.$field)'. Expected '$($expected[$field])'."
+              }
+          }
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v7

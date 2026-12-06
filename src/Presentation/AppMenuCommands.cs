@@ -22,6 +22,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand WallpaperSetup { get; }
     public RelayCommand Hide { get; }
     public RelayCommand Exit { get; }
+    public RelayCommand About { get; }
     public RelayCommand Update { get; }
     public RelayCommand Uninstall { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
@@ -45,6 +46,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         Hide = new(_ => window.Hide(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
         Exit = new(async _ => await ExitAsync(), _ => _maintenanceStatus is null && !_exiting);
+        About = new(_ => App.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
         Update = new(async _ => await RunMaintenanceAsync(uninstall: false), CanManage);
         Uninstall = new(async _ => await RunMaintenanceAsync(uninstall: true), CanManage);
         gallery.PropertyChanged += (_, args) =>

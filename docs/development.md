@@ -155,6 +155,19 @@ dotnet publish .\src\BingWallpaper.csproj -c Release -r win-x64 --self-contained
 Run the published executable on a test Windows profile before you push the release tag. Follow the
 [installation and update checks](smoke-checks.md#installed-app).
 
+Run the command below to check the metadata shown in File Explorer under **Properties > Details**.
+File version uses four parts. Product version uses the three-part project version.
+
+```powershell
+(Get-Item .\artifacts\windows\BingWallpaper.exe).VersionInfo |
+    Format-List FileDescription, ProductName, CompanyName, LegalCopyright, FileVersion, ProductVersion
+```
+
+When you change a bundled dependency or the Windows runtime, check the published files against
+the [third-party notices](../THIRD-PARTY-NOTICES.txt). The .NET runtime pack supplies its
+`LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`. The app embeds the project license and the notices
+so users can read them offline from **About BingWallpaper…** in the tray menu.
+
 ### GitHub Actions
 
 The [build workflow](../.github/workflows/build.yml) builds and tests pull requests to `main`
@@ -172,7 +185,8 @@ git push origin v2.9.2
 ```
 
 The tag run checks the version, builds the solution, runs the tests, and packages the same
-Windows x64 executable as the local publish. Push the tag and let Actions create the release.
+Windows x64 executable as the local publish. It checks the published executable's product name,
+company, description, copyright, and product version against the project metadata.
 The job uploads `BingWallpaper.exe`, reads the release back by ID, and checks that it has one
 asset with the expected name, size, and SHA-256 digest. It then publishes the draft as the
 latest stable release. On retry it reuses the release for that tag. If a public release and

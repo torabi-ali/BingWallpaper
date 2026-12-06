@@ -1,66 +1,33 @@
-<!-- PROJECT LOGO -->
-<div align="center">
-  <a href="https://github.com/torabi-ali/BingWallpaper">
-    <img src="src/logo.ico" alt="Logo" width="80" height="80">
-  </a>
+# BingWallpaper
 
-  <h3 align="center">Bing Wallpaper</h3>
+Save the daily Bing photo on Windows. Browse your saved photos, set one as your desktop wallpaper,
+or use the collection in a Windows slideshow. BingWallpaper is an independent app by Ali Torabi.
 
-  <p align="center">
-    Download Bing image everyday!
-    <br />
-    <a href="docs/development.md"><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href="https://github.com/torabi-ali/BingWallpaper/releases/latest">Download</a>
-    ·
-    <a href="https://github.com/torabi-ali/BingWallpaper/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/torabi-ali/BingWallpaper/issues">Request Feature</a>
-  </p>
-</div>
+[**Download for Windows x64**][download] · [Report an issue][issues]
 
+## Get started
 
+1. Open the latest release. Under **Assets**, download **BingWallpaper.exe**. [Download][download]
+2. Run the file. The installer includes .NET, installs for your Windows account, and opens the
+   gallery when it finishes.
+3. Select a photo and choose **Set as wallpaper**, or [set up a Windows slideshow](#set-up-a-windows-slideshow).
 
-<!-- ABOUT THE PROJECT -->
-## About Bing Wallpaper
+By default, the app saves photos to `Pictures\BingWallpaper` in your user folder. Change this
+folder in **Wallpaper setup…** from the system tray. To open the app after you exit, search for
+**BingWallpaper** in the Start menu.
 
-This project is a long-standing hobby of mine. It automatically downloads the Bing image of the day and saves it in a folder that you can use to create a slideshow for your Windows theme settings. After a short period, you will have an amazing wallpaper slideshow that never bores you.
+## Update and uninstall
 
-
-
-### Built With
-
-The project originally was written by .NET Framework. I tried to migrate to .NET 8 as a playground and have some fun with it which turned out supoer fun.
-
-
-* MVVM Architecture
-* .NET 10 LTS
-* SQLite
-* WPF Fluent theme
-* Serilog
-
-## Install and update
-
-For Windows x64, download and run `BingWallpaper.exe` from the [latest release](https://github.com/torabi-ali/BingWallpaper/releases/latest).
-BingWallpaper installs for your Windows user and opens when the installation finishes. After you exit the app, start it
-again from the Start menu.
-
-Right-click the system tray icon and choose **Manage app > Check for app updates** to install a newer release. In-app updates from releases
-with only `BingWallpaper.exe` require version 3.0.1 or later. If an older version does not offer an update, run the
-installer manually.
+Right-click the system tray icon and choose **Manage app > Check for app updates** to install a
+newer release. If you have a version earlier than 3.0.1, download and run the installer. [Download][download]
 
 To remove BingWallpaper, choose **Manage app > Uninstall BingWallpaper…** from the tray menu.
 Choose **Uninstall** to confirm. Your settings, image history, and downloaded
 wallpapers stay on this PC. To use Windows **Settings > Apps > Installed apps**, exit BingWallpaper first.
-The installed copy includes **Manage app**.
 
-If you use an older Inno Setup release, close it before you run the new installer. The first install copies its SQLite
-history if Windows still lists the old installation. After you verify your history in the new app, you can uninstall
-the old version from Windows.
-
-If you see an error, open the daily log in `%LOCALAPPDATA%\BingWallpaper\Logs` and read the
-`RenderedMessage` field. See the [logging guide](docs/development.md#logging).
+If you use an older Inno Setup release, close it before you run the new installer. The first
+install copies its SQLite history if Windows still lists the old installation. After you verify
+your history in the new app, you can uninstall the old version from Windows.
 
 ## Browse saved wallpapers
 
@@ -79,8 +46,8 @@ After you set a wallpaper, a short message appears in the gallery and closes aut
    Windows Settings. Select **Slideshow** and choose the wallpaper folder you copied.
 
 New wallpapers go to the selected folder. Older wallpapers stay in their original folders and
-remain in the gallery. In the installed app, **Start BingWallpaper when I sign in** starts
-background downloads at sign-in.
+remain in the gallery. On a new installation, the app starts at sign-in by default. To change
+this, clear **Start BingWallpaper when I sign in** in **Wallpaper setup…** and select **Save**.
 
 ## Use the system tray
 
@@ -107,16 +74,24 @@ If the icon is in the hidden icon menu, open Windows **Settings > Personalizatio
 Under **Other system tray icons**, turn on **BingWallpaper** to keep it visible on the taskbar.
 Windows saves this choice. [Microsoft taskbar guidance][taskbar]
 
-## Repository layout
+## Support and development
 
-- `src/` contains the WPF app. `Wallpapers/` and `Settings/` each contain their windows, view models, and services.
-- `tests/` contains the automated tests.
-- `docs/` contains the [development guide](docs/development.md) and [manual smoke checks](docs/smoke-checks.md).
+To find your version, right-click the tray icon and choose **About BingWallpaper…**. If you see
+an error, the daily log is in `%LOCALAPPDATA%\BingWallpaper\Logs`. [Report an issue][issues] ·
+[Logging guide](docs/development.md#logging)
 
+The app and tests are in `src/` and `tests/`. Follow the [development guide](docs/development.md)
+to build the app and the [smoke checks](docs/smoke-checks.md) to test it on Windows.
 
-<!-- LICENSE -->
-## License
+## License and photo credits
 
-This project is licensed under the [MIT License](LICENSE.txt). Feel free to use, modify, and distribute this codebase according to the terms and conditions of the license.
+The app source code uses the MIT License. **About BingWallpaper…** includes the license and
+the dependency notices. [MIT License](LICENSE.txt) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+Photo credits appear in the gallery. The use of Bing photos is subject to Microsoft's terms
+and the rights of the photo owners. [Microsoft Services Agreement][bing-terms]
+
+[download]: https://github.com/torabi-ali/BingWallpaper/releases/latest
+[issues]: https://github.com/torabi-ali/BingWallpaper/issues
+[bing-terms]: https://www.microsoft.com/en-us/servicesagreement#section_14f
 [taskbar]: https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows

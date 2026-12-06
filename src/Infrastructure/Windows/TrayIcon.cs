@@ -33,6 +33,7 @@ internal sealed class TrayIcon : IDisposable
             _menu.Items.Add(manage);
         }
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(Item("&About BingWallpaper…", commands.About));
         _menu.Items.Add(Item($"E&xit {WindowsInstallation.DisplayName}", commands.Exit));
 
         _notifyIcon = new NotifyIcon
