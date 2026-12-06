@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
+using System.Windows.Media.Imaging;
 using BingWallpaper.Data;
 using BingWallpaper.Data.Models;
 using BingWallpaper.Settings;
@@ -147,7 +148,8 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
             };
 
             stage = "requesting the image from Bing";
-            using var fileResponse = await httpClient.GetAsync(image.Url, cancellationToken);
+            using var fileResponse = await GetImageResponseAsync(httpClient, image.Url, metadata.UrlBase,
+                cancellationToken);
             try
             {
                 fileResponse.EnsureSuccessStatusCode();
@@ -241,6 +243,53 @@ public class BingDownloaderService(ApplicationDbContext applicationDbContext, Ap
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogDownloadFailure(ex, publishedOn, stage);
+            throw;
+        }
+    }
+
+    private async Task<HttpResponseMessage> GetImageResponseAsync(HttpClient httpClient, string standardUrl,
+        string? urlBase, CancellationToken cancellationToken)
+    {
+        if (settings.PreferUhd && !string.IsNullOrWhiteSpace(urlBase))
+        {
+            try
+            {
+                return await GetUhdResponseAsync(httpClient, urlBase, cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException
+                or FileFormatException or NotSupportedException or InvalidDataException or UriFormatException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                logger.LogDebug(ex, "Could not use the UHD wallpaper for {WallpaperUrl}. Using the standard image.",
+                    standardUrl);
+            }
+        }
+
+        return await httpClient.GetAsync(standardUrl, cancellationToken);
+    }
+
+    private static async Task<HttpResponseMessage> GetUhdResponseAsync(HttpClient httpClient, string urlBase,
+        CancellationToken cancellationToken)
+    {
+        var response = await httpClient.GetAsync(urlBase + "_UHD.jpg", cancellationToken);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var decoder = new JpegBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0)
+            {
+                throw new InvalidDataException("Bing did not return a UHD JPEG.");
+            }
+
+            // The file write reuses the buffered response stream.
+            stream.Position = 0;
+            cancellationToken.ThrowIfCancellationRequested();
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
             throw;
         }
     }

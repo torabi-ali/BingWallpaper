@@ -41,6 +41,8 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     public bool RunOnStartup { get; set; }
 
+    public bool PreferUhd { get; set; }
+
     public string? FolderError { get; private set; }
 
     public string? Status { get; private set; }
@@ -69,6 +71,7 @@ public class WallpaperSetupViewModel : BaseViewModel
         _openSettings = openSettings;
         _wallpaperFolder = savedSettings.BasePath;
         RunOnStartup = savedSettings.RunOnStartup;
+        PreferUhd = savedSettings.PreferUhd;
 
         CopyPathCommand = new RelayCommand(_ => CopyPath(), HasFolder);
         OpenBackgroundSettingsCommand = new RelayCommand(_ => OpenBackgroundSettings(), HasFolder);
@@ -81,7 +84,8 @@ public class WallpaperSetupViewModel : BaseViewModel
     private string FolderSetting =>
         WallpaperFolder == _savedSettings.BasePath ? WallpaperFolder : WallpaperFolder.Trim();
 
-    private bool HasChanges => FolderSetting != _savedSettings.BasePath || RunOnStartup != _savedSettings.RunOnStartup;
+    private bool HasChanges => FolderSetting != _savedSettings.BasePath
+        || RunOnStartup != _savedSettings.RunOnStartup || PreferUhd != _savedSettings.PreferUhd;
 
     internal void ReportFolderPickerFailure(Exception ex)
     {
@@ -195,7 +199,12 @@ public class WallpaperSetupViewModel : BaseViewModel
         if (HasChanges)
         {
             var folderSetting = FolderSetting;
-            var settings = _savedSettings with { BasePath = folderSetting, RunOnStartup = RunOnStartup };
+            var settings = _savedSettings with
+            {
+                BasePath = folderSetting,
+                RunOnStartup = RunOnStartup,
+                PreferUhd = PreferUhd
+            };
             try
             {
                 _settingService.SaveData(settings);
@@ -211,6 +220,7 @@ public class WallpaperSetupViewModel : BaseViewModel
 
             _savedSettings.BasePath = folderPath;
             _savedSettings.RunOnStartup = settings.RunOnStartup;
+            _savedSettings.PreferUhd = settings.PreferUhd;
             WallpaperFolder = folderPath;
         }
 

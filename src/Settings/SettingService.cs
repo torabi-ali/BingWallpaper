@@ -43,6 +43,8 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         {
             BasePath = section[nameof(ApplicationSettings.BasePath)] ?? string.Empty,
             RunOnStartup = section.GetValue<bool>(nameof(ApplicationSettings.RunOnStartup)),
+            PreferUhd = bool.TryParse(section[nameof(ApplicationSettings.PreferUhd)], out var preferUhd)
+                ? preferUhd : ApplicationSettings.DefaultPreferUhd,
             InitialLoadingImageCount = int.TryParse(section[nameof(ApplicationSettings.InitialLoadingImageCount)],
                 CultureInfo.InvariantCulture, out var count) ? count : ApplicationSettings.DefaultInitialLoadingImageCount
         };
@@ -80,6 +82,7 @@ public class SettingService(ApplicationDbContext dbContext, string userSettingsP
         var section = document[SettingsSection] as JsonObject
             ?? throw new JsonException("The ApplicationSettings section must be a JSON object.");
         section[nameof(ApplicationSettings.RunOnStartup)] = applicationSettings.RunOnStartup;
+        section[nameof(ApplicationSettings.PreferUhd)] = applicationSettings.PreferUhd;
         section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
         section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
 

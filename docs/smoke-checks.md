@@ -100,6 +100,14 @@ and wallpaper changes.
 4. With test settings in use, enter a relative path and select **Save**. Check that the dialog
    reports the error and returns focus to the folder field. Enter a usable path and press Enter.
    Check that the dialog closes. Reopen it and confirm the saved path.
+5. In a fresh test profile, check that **Prefer UHD** is selected. Refresh with a feed entry
+   that offers UHD. Check that the downloaded JPEG is 3840 × 2160. Refresh again and confirm
+   that the gallery lists the photo once. Use the keyboard to clear **Prefer UHD**, save, and
+   reopen Wallpaper setup. Check that it stays clear and the saved file stays intact.
+   Select **Prefer UHD** again and save. With a new feed entry, simulate a UHD request or
+   decode failure and check that the gallery shows the standard JPEG once.
+6. On a vertical Windows display, apply a UHD image with **Set as wallpaper**. Check which parts
+   of the photo Windows crops. Compare with Bing's portrait JPEG for the same photo.
 
 ## System tray
 

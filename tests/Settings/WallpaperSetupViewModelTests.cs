@@ -30,12 +30,14 @@ public class WallpaperSetupViewModelTests
         var folder = workspace.GetPath("Wallpapers");
         viewModel.WallpaperFolder = folder;
         viewModel.RunOnStartup = false;
+        viewModel.PreferUhd = false;
 
         viewModel.SaveCommand.Execute(null);
 
         Assert.AreSame(savedSettings, applied);
         Assert.AreEqual(folder, savedSettings.BasePath);
         Assert.IsFalse(savedSettings.RunOnStartup);
+        Assert.IsFalse(savedSettings.PreferUhd);
         Assert.AreEqual(12, savedSettings.InitialLoadingImageCount);
         Assert.IsTrue(Directory.Exists(folder));
         Assert.IsTrue(viewModel.CloseWindowFlag);
@@ -58,6 +60,7 @@ public class WallpaperSetupViewModelTests
         var folder = workspace.GetPath("Wallpapers");
         viewModel.WallpaperFolder = folder;
         viewModel.RunOnStartup = false;
+        viewModel.PreferUhd = false;
 
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
@@ -66,6 +69,7 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(originalSettings, savedSettings);
         Assert.AreEqual(folder, viewModel.WallpaperFolder);
         Assert.IsFalse(viewModel.RunOnStartup);
+        Assert.IsFalse(viewModel.PreferUhd);
         Assert.IsFalse(viewModel.CloseWindowFlag);
     }
 
@@ -133,6 +137,30 @@ public class WallpaperSetupViewModelTests
 
         Assert.IsTrue(opened);
         Assert.IsTrue(File.Exists(olderWallpaper));
+        Assert.IsFalse(viewModel.CloseWindowFlag);
+    }
+
+    [TestMethod]
+    public void HandoffSavesAResolutionChangeBeforeOpeningWindowsSettings()
+    {
+        using var workspace = new TestWorkspace();
+        using var dbContext = workspace.CreateDbContext();
+        var service = new SettingService(dbContext, workspace.GetPath("appsettings.json"));
+        var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath, PreferUhd = true };
+        service.SaveData(savedSettings);
+        var opened = false;
+        var viewModel = CreateSetup(service, savedSettings, applyStartup: _ => { }, openSettings: _ =>
+        {
+            Assert.IsFalse(service.LoadData().PreferUhd);
+            Assert.IsFalse(savedSettings.PreferUhd);
+            opened = true;
+        });
+
+        Assert.IsTrue(viewModel.PreferUhd);
+        viewModel.PreferUhd = false;
+        viewModel.OpenBackgroundSettingsCommand.Execute(null);
+
+        Assert.IsTrue(opened);
         Assert.IsFalse(viewModel.CloseWindowFlag);
     }
 
@@ -239,11 +267,13 @@ public class WallpaperSetupViewModelTests
         var viewModel = CreateSetup(new StubSettingService(), savedSettings);
         viewModel.WallpaperFolder = "edited";
         viewModel.RunOnStartup = true;
+        viewModel.PreferUhd = false;
 
         viewModel.CancelCommand.Execute(null);
 
         Assert.AreEqual("original", savedSettings.BasePath);
         Assert.IsFalse(savedSettings.RunOnStartup);
+        Assert.IsTrue(savedSettings.PreferUhd);
         Assert.IsTrue(viewModel.CloseWindowFlag);
     }
 
