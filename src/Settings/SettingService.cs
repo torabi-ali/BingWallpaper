@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace DaywardGallery.Settings;
 
-public class SettingService(string userSettingsPath, bool isDevelopment = false)
+public class SettingService(string userSettingsPath, bool isDevelopment = false, Func<bool>? hasStartupRegistration = null)
     : ISettingService
 {
     private const string SettingsSection = nameof(ApplicationSettings);
@@ -39,6 +39,11 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false)
             || !bool.TryParse(startupValue.ToString(), out runOnStartup)))
         {
             throw new JsonException("RunOnStartup must be true or false.");
+        }
+        var hasStartupOverride = overrides?.ContainsKey(nameof(ApplicationSettings.RunOnStartup)) == true;
+        if (!isDevelopment && !hasStartupOverride && hasStartupRegistration is not null)
+        {
+            runOnStartup = hasStartupRegistration();
         }
 
         var settings = new ApplicationSettings
@@ -92,6 +97,13 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false)
     public void SaveData(ApplicationSettings applicationSettings)
     {
         ValidateBasePath(applicationSettings);
+        WriteOverrides(applicationSettings.RunOnStartup, applicationSettings);
+    }
+
+    internal void SaveStartupChoice(bool runOnStartup) => WriteOverrides(runOnStartup);
+
+    private void WriteOverrides(bool runOnStartup, ApplicationSettings? applicationSettings = null)
+    {
         var document = ReadUserSettings();
         var section = GetSettingsSection(document);
         if (section is null)
@@ -100,9 +112,12 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false)
             document[SettingsSection] = section;
         }
 
-        section[nameof(ApplicationSettings.RunOnStartup)] = applicationSettings.RunOnStartup;
-        section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
-        section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
+        section[nameof(ApplicationSettings.RunOnStartup)] = runOnStartup;
+        if (applicationSettings is not null)
+        {
+            section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
+            section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
+        }
 
         WriteSettings(document);
     }

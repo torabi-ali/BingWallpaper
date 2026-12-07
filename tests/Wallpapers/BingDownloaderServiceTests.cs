@@ -26,7 +26,7 @@ public class BingDownloaderServiceTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task FirstCheckFillsAvailableArchiveAndLaterChecksOnlyAskForLatest(bool upgrade)
+    public async Task FirstCheckFillsAvailableArchiveAndLaterChecksDownloadNewPhotos(bool upgrade)
     {
         var clock = new TestClock(Start);
         var folder = Directory.CreateDirectory(_workspace.GetPath("Wallpapers")).FullName;
@@ -51,7 +51,6 @@ public class BingDownloaderServiceTests
                 {
                     "?format=js&idx=0&n=8&mkt=ja-JP" => ArchivePage(publicationDate, 0, 8),
                     "?format=js&idx=7&n=8&mkt=ja-JP" => ArchivePage(publicationDate, 7, 8),
-                    "?format=js&idx=0&n=1&mkt=ja-JP" => ArchivePage(publicationDate, 0, 1),
                     _ => throw new AssertFailedException($"Unexpected archive request {uri.Query}.")
                 };
             }
@@ -79,7 +78,7 @@ public class BingDownloaderServiceTests
         clock.Now = Start.AddHours(12);
         Assert.AreEqual(BingDownloadResult.Current, await CheckAsync(restarted, folder));
         Assert.HasCount(3, archiveQueries);
-        Assert.AreEqual("?format=js&idx=0&n=1&mkt=ja-JP", archiveQueries[^1]);
+        Assert.AreEqual("?format=js&idx=0&n=8&mkt=ja-JP", archiveQueries[^1]);
         Assert.AreEqual(initialDownloads, imageDownloads);
 
         clock.Now = Start.AddDays(1);
@@ -88,6 +87,110 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(initialDownloads + 1, imageDownloads);
         Assert.IsTrue(File.Exists(Path.Combine(folder, "Bing-20261207.jpg")));
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(firstPhoto));
+    }
+
+    [TestMethod]
+    [DataRow(3, false)]
+    [DataRow(3, true)]
+    [DataRow(10, false)]
+    [DataRow(20, false)]
+    public async Task StartupDownloadsAndIndexesMissedWallpapers(int daysAway, bool legacyState)
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var clock = new TestClock(Start);
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
+        var latest = DateOnly.FromDateTime(Start.UtcDateTime);
+        var photo = CreateJpeg();
+        var archiveQueries = new List<string>();
+        var imageDownloads = 0;
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                archiveQueries.Add(uri.Query);
+                var offset = uri.Query.Contains("idx=7", StringComparison.Ordinal) ? 7 : 0;
+                return ArchivePage(latest, offset, 8);
+            }
+
+            imageDownloads++;
+            return new HttpResponseMessage { Content = new ByteArrayContent(photo) };
+        });
+        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, clock), folder));
+        var deleted = Path.Combine(folder, "Bing-20261205.jpg");
+        if (legacyState)
+        {
+            File.WriteAllText(StatePath, JsonSerializer.Serialize(new
+            {
+                Folder = folder, CheckedAt = Start, Failed = false, ArchiveFilled = true
+            }));
+        }
+        else
+        {
+            File.Delete(deleted);
+        }
+        archiveQueries.Clear();
+        imageDownloads = 0;
+        clock.Now = Start.AddDays(daysAway);
+        latest = latest.AddDays(daysAway);
+
+        var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
+            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: CreateService(handler, clock));
+        await viewModel.Initialization;
+
+        var expectedCount = Math.Min(15, daysAway);
+        var indexedNames = (await db.Images.Select(image => image.Path).ToListAsync()).Select(Path.GetFileName);
+        var expectedNames = Enumerable.Range(0, expectedCount).Select(offset =>
+            latest.AddDays(-offset).ToString("'Bing-'yyyyMMdd'.jpg'", CultureInfo.InvariantCulture));
+        Assert.AreEqual(expectedCount, imageDownloads);
+        Assert.IsTrue(expectedNames.All(indexedNames.Contains));
+        Assert.AreEqual(expectedNames.First(), viewModel.Images[0].Name);
+        Assert.HasCount(daysAway >= 8 || legacyState ? 2 : 1, archiveQueries);
+        Assert.AreEqual(legacyState, File.Exists(deleted));
+        Assert.IsFalse(viewModel.CanRetryRefresh);
+    }
+
+    [TestMethod]
+    public async Task FailedCatchUpRetriesTheMissingDateAcrossRestart()
+    {
+        var clock = new TestClock(Start);
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
+        var latest = DateOnly.FromDateTime(Start.UtcDateTime);
+        var photo = CreateJpeg();
+        var failMiddleDate = true;
+        var downloads = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath == "/HPImageArchive.aspx")
+            {
+                var offset = uri.Query.Contains("idx=7", StringComparison.Ordinal) ? 7 : 0;
+                return ArchivePage(latest, offset, 8);
+            }
+
+            downloads.Add(uri.Query);
+            return failMiddleDate && uri.Query.Contains("20261208", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage { Content = new ByteArrayContent(photo) };
+        });
+        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, clock), folder));
+        clock.Now = Start.AddDays(3);
+        latest = latest.AddDays(3);
+
+        Assert.AreEqual(BingDownloadResult.Downloaded | BingDownloadResult.Failed,
+            await CheckAsync(CreateService(handler, clock), folder));
+        Assert.IsTrue(File.Exists(Path.Combine(folder, "Bing-20261209.jpg")));
+        Assert.IsTrue(File.Exists(Path.Combine(folder, "Bing-20261207.jpg")));
+        var missing = Path.Combine(folder, "Bing-20261208.jpg");
+        Assert.IsFalse(File.Exists(missing));
+
+        downloads.Clear();
+        failMiddleDate = false;
+        clock.Now = clock.Now.AddMinutes(15);
+        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, clock), folder));
+        CollectionAssert.AreEqual(new[] { "?id=OHR.Fixture20261208_UHD.jpg" }, downloads.ToArray());
+        CollectionAssert.AreEqual(photo, File.ReadAllBytes(missing));
     }
 
     [TestMethod]

@@ -13,7 +13,8 @@ internal sealed class AppMenuCommands : BaseViewModel
     private readonly App _app;
     private readonly MainWindow _window;
     private readonly MainViewModel _gallery;
-    private string? _maintenanceStatus;
+    private MaintenanceStage? _maintenanceStage;
+    private ReleaseUpdate? _pendingUpdate;
     private bool _exiting;
 
     public RelayCommand Open { get; }
@@ -26,7 +27,17 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Update { get; }
     public RelayCommand Uninstall { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
-    public string Status => _maintenanceStatus ?? _gallery.RefreshStatus;
+    public string UpdateMenuText => _pendingUpdate is null ? "&Check for app updates" : "&Restart to update";
+    public string Status => _maintenanceStage switch
+    {
+        MaintenanceStage.ConfirmUninstall => "Confirm uninstall",
+        MaintenanceStage.Uninstalling => "Preparing to uninstall…",
+        MaintenanceStage.Checking => "Checking for app updates…",
+        MaintenanceStage.Downloading => "Downloading app update…",
+        MaintenanceStage.Verifying => "Verifying the downloaded update…",
+        MaintenanceStage.Restarting => "Preparing to restart…",
+        _ => _pendingUpdate is { } update ? $"Update {update.Version} ready to apply" : _gallery.RefreshStatus
+    };
 
     public AppMenuCommands(App app, MainWindow window, MainViewModel gallery)
     {
@@ -43,9 +54,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }, _ => !_exiting);
         OpenFolder = new(_ => app.OpenWallpapersFolder());
         WallpaperSetup = new(_ => App.ShowWallpaperSetup());
-        Hide = new(_ => window.Hide(), _ => window.IsVisible);
+        Hide = new(_ => app.HideGallery(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
-        Exit = new(async _ => await ExitAsync(), _ => _maintenanceStatus is null && !_exiting);
+        Exit = new(async _ => await ExitAsync(), _ => _maintenanceStage is null && !_exiting);
         About = new(_ => App.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
         Update = new(async _ => await RunMaintenanceAsync(uninstall: false), CanManage);
         Uninstall = new(async _ => await RunMaintenanceAsync(uninstall: true), CanManage);
@@ -58,18 +69,18 @@ internal sealed class AppMenuCommands : BaseViewModel
         };
     }
 
-    private bool CanManage(object? parameter) => IsInstalled && _maintenanceStatus is null && !_exiting;
+    private bool CanManage(object? parameter) => IsInstalled && _maintenanceStage is null && !_exiting;
 
-    private void SetMaintenanceStatus(string? status)
+    private void SetMaintenanceStage(MaintenanceStage? stage)
     {
-        _maintenanceStatus = status;
+        _maintenanceStage = stage;
         RaisePropertyChanged(nameof(Status));
         CommandManager.InvalidateRequerySuggested();
     }
 
     private async Task ExitAsync(Action? prepareExit = null)
     {
-        if (_exiting || (prepareExit is null && _maintenanceStatus is not null))
+        if (_exiting || (prepareExit is null && _maintenanceStage is not null))
         {
             return;
         }
@@ -95,16 +106,25 @@ internal sealed class AppMenuCommands : BaseViewModel
             return;
         }
 
-        SetMaintenanceStatus(uninstall ? "Confirm uninstall" : "Checking for app updates…");
+        var pendingUpdate = _pendingUpdate;
+        var updateStage = pendingUpdate is null ? MaintenanceStage.Checking : MaintenanceStage.Verifying;
+        SetMaintenanceStage(uninstall ? MaintenanceStage.ConfirmUninstall : updateStage);
         try
         {
             if (uninstall)
             {
                 if (ConfirmUninstall())
                 {
-                    SetMaintenanceStatus("Preparing to uninstall…");
+                    SetMaintenanceStage(MaintenanceStage.Uninstalling);
                     await ExitAsync(WindowsInstallation.StartUninstall);
                 }
+            }
+            else if (pendingUpdate is not null)
+            {
+                await ReleaseUpdates.VerifyStagedUpdateAsync(WindowsInstallation.PendingExecutable, pendingUpdate);
+                SetMaintenanceStage(MaintenanceStage.Restarting);
+                var installation = App.ServiceProvider.GetRequiredService<WindowsInstallation>();
+                await ExitAsync(installation.ApplyUpdate);
             }
             else
             {
@@ -114,46 +134,68 @@ internal sealed class AppMenuCommands : BaseViewModel
         catch (Exception ex)
         {
             App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
-                "DaywardGallery maintenance failed during {Stage}. {FailureReason}", _maintenanceStatus, ex.Message);
-            var message = uninstall ? "Could not start uninstall." : "Could not complete the app update.";
+                "DaywardGallery maintenance failed during {Stage}. {FailureReason}", _maintenanceStage, ex.Message);
+            if (_maintenanceStage == MaintenanceStage.Verifying)
+            {
+                _pendingUpdate = null;
+                RaisePropertyChanged(nameof(UpdateMenuText));
+            }
+            var message = _maintenanceStage switch
+            {
+                MaintenanceStage.Checking => "Could not check for app updates.",
+                MaintenanceStage.Downloading => "Could not download or verify the app update.",
+                MaintenanceStage.Verifying => "Could not verify the downloaded update.",
+                MaintenanceStage.Restarting => "Could not restart to apply the app update.",
+                _ => "Could not start uninstall."
+            };
             _app.ShowNotification($"{message} Try again from Manage app.", warning: true);
         }
         finally
         {
-            SetMaintenanceStatus(null);
+            SetMaintenanceStage(null);
         }
     }
 
     private async Task CheckForUpdatesAsync()
     {
         var updater = App.ServiceProvider.GetRequiredService<ReleaseUpdates>();
-        var update = await updater.CheckAsync(WindowsInstallation.CurrentVersion);
-        if (update is null)
+        var installedVersion = WindowsInstallation.CurrentVersion;
+        var check = await updater.CheckAsync(installedVersion);
+        if (check.LatestVersion is not { } latest)
         {
-            var version = WindowsInstallation.CurrentVersion;
-            _app.ShowNotification($"No installable update was found for {WindowsInstallation.ProductName} {version}.");
+            _app.ShowNotification($"No published release is available to check. Installed version {installedVersion}.");
+            return;
+        }
+        if (latest <= installedVersion)
+        {
+            _app.ShowNotification($"Your app is up to date. Installed version {installedVersion}.");
+            return;
+        }
+        if (check.Update is not { } update)
+        {
+            _app.ShowNotification($"Version {latest} is available, but its installer is missing.", warning: true);
             return;
         }
 
-        if (!ConfirmUpdate(update.Version))
+        if (!ConfirmDownload(update.Version))
         {
             return;
         }
 
-        SetMaintenanceStatus("Downloading app update…");
+        SetMaintenanceStage(MaintenanceStage.Downloading);
         await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
-        SetMaintenanceStatus("Preparing to restart…");
-        var installation = App.ServiceProvider.GetRequiredService<WindowsInstallation>();
-        await ExitAsync(installation.ApplyUpdate);
+        _pendingUpdate = update;
+        RaisePropertyChanged(nameof(UpdateMenuText));
+        _app.ShowNotification($"Update {update.Version} is ready. Choose Restart to update from Manage app.");
     }
 
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
         ?? (_window.IsVisible && _window.WindowState != WindowState.Minimized ? _window : null);
 
-    private bool ConfirmUpdate(Version version)
+    private bool ConfirmDownload(Version version)
     {
         var product = WindowsInstallation.ProductName;
-        var text = $"Download {product} {version} and restart the app?";
+        var text = $"Download {product} {version}? You can restart to apply it when ready.";
         var result = DialogOwner is { } owner
             ? MessageBox.Show(owner, text, product, MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No)
@@ -191,5 +233,15 @@ internal sealed class AppMenuCommands : BaseViewModel
             App.ShowWindow(setup);
         }
         return choice == remove;
+    }
+
+    private enum MaintenanceStage
+    {
+        ConfirmUninstall,
+        Uninstalling,
+        Checking,
+        Downloading,
+        Verifying,
+        Restarting
     }
 }

@@ -3,7 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
+using DaywardGallery.Settings;
 using Microsoft.Win32;
+using Forms = System.Windows.Forms;
 
 namespace DaywardGallery.Infrastructure.Windows;
 
@@ -37,11 +39,14 @@ internal sealed class WindowsInstallation : IDisposable
 
     public static string DataDirectory { get; } = GetDataDirectory();
     public static string DatabasePath => Path.Combine(DataDirectory, DatabaseName);
+    public static string UserSettingsPath => Path.Combine(DataDirectory, "appsettings.json");
     public static string LogDirectory => Path.Combine(DataDirectory, "Logs");
     public static string DisplayName => IsDevelopment ? $"{ProductName} Dev" : ProductName;
     public static string PendingExecutable { get; } = Path.Combine(InstallDirectory, "DaywardGallery.pending");
     public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
     public static bool IsInstalled => !IsDevelopment && IsRunningFrom(InstalledExecutable);
+
+    internal static bool HasStartupRegistration() => NativeMethods.HasStartupRegistration(InstalledExecutable);
 
     private static string ProcessPath => Environment.ProcessPath
         ?? throw new InvalidOperationException("The app executable path is unavailable.");
@@ -64,7 +69,7 @@ internal sealed class WindowsInstallation : IDisposable
     {
         if (IsDevelopment)
         {
-            _applicationLock = TryAcquireLock(DataDirectory);
+            _applicationLock = AcquireApplicationLock(arguments);
             return _applicationLock is not null;
         }
 
@@ -116,7 +121,7 @@ internal sealed class WindowsInstallation : IDisposable
         }
 
         // The installer can still hold the lock when its first app process starts.
-        var applicationLock = TryAcquireLock(DataDirectory, InstallationLockTimeout);
+        var applicationLock = AcquireApplicationLock(arguments);
         if (applicationLock is null)
         {
             return false;
@@ -124,7 +129,13 @@ internal sealed class WindowsInstallation : IDisposable
 
         try
         {
-            ClearUpdateFiles();
+            ClearUpdateFiles(startingApplication: true);
+        }
+        catch (IOException ex) when (IsSharingViolation(ex))
+        {
+            // The updater will reopen the gallery after it replaces the executable.
+            applicationLock.Dispose();
+            return false;
         }
         catch
         {
@@ -136,6 +147,29 @@ internal sealed class WindowsInstallation : IDisposable
         return true;
     }
 
+    private static FileStream? AcquireApplicationLock(string[] arguments)
+    {
+        if (arguments.Length != 0)
+        {
+            return TryAcquireLock(DataDirectory, InstallationLockTimeout);
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var activation = GalleryActivation.ForCurrentProcess();
+        while (true)
+        {
+            var applicationLock = TryAcquireLock(DataDirectory);
+            if (applicationLock is not null)
+            {
+                return applicationLock;
+            }
+            if (Stopwatch.GetElapsedTime(started) >= InstallationLockTimeout || activation.TryRequest(100))
+            {
+                return null;
+            }
+        }
+    }
+
     public void ApplyUpdate()
     {
         try
@@ -144,7 +178,8 @@ internal sealed class WindowsInstallation : IDisposable
             var startInfo = CreateStartInfo(UpdateHelperExecutable);
             startInfo.ArgumentList.Add(UpdateArgument);
             startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
-            using var helper = Process.Start(startInfo);
+            using var helper = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("Windows could not start the update helper.");
         }
         catch
         {
@@ -167,7 +202,29 @@ internal sealed class WindowsInstallation : IDisposable
         var message = installed
             ? $"Open or update your {ProductName} installation with version {CurrentVersion}?"
             : $"Install {ProductName} {CurrentVersion} for this Windows user?";
-        if (!Confirm(message))
+        bool? startupChoice = null;
+        if (!installed && !File.Exists(UserSettingsPath))
+        {
+            var install = new Forms.TaskDialogButton("&Install");
+            var cancel = Forms.TaskDialogButton.Cancel;
+            var startup = new Forms.TaskDialogVerificationCheckBox("Start when I sign in") { Checked = true };
+            var page = new Forms.TaskDialogPage
+            {
+                Caption = ProductName,
+                Heading = message,
+                Verification = startup,
+                AllowCancel = true,
+                DefaultButton = cancel
+            };
+            page.Buttons.Add(install);
+            page.Buttons.Add(cancel);
+            if (Forms.TaskDialog.ShowDialog(page) != install)
+            {
+                return;
+            }
+            startupChoice = startup.Checked;
+        }
+        else if (!Confirm(message))
         {
             return;
         }
@@ -181,7 +238,7 @@ internal sealed class WindowsInstallation : IDisposable
             try
             {
                 File.Copy(ProcessPath, PendingExecutable, overwrite: true);
-                InstallPendingExecutable();
+                InstallPendingExecutable(startupChoice: startupChoice);
             }
             finally
             {
@@ -302,10 +359,17 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void InstallPendingExecutable(int? updateHelperId = null) =>
+    private static void InstallPendingExecutable(int? updateHelperId = null, bool? startupChoice = null) =>
         ReplaceExecutable(PendingExecutable, InstalledExecutable, PreviousExecutable,
             RegisterInstallation,
-            () => StartInstalledExecutable(updateHelperId), UnregisterInstallation);
+            () =>
+            {
+                if (startupChoice is bool runOnStartup && !File.Exists(UserSettingsPath))
+                {
+                    new SettingService(UserSettingsPath).SaveStartupChoice(runOnStartup);
+                }
+                StartInstalledExecutable(updateHelperId);
+            }, UnregisterInstallation);
 
     internal static void ReplaceExecutable(string pending, string installed, string previous,
         Action register, Action start, Action unregister)
@@ -393,10 +457,14 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    private static void ClearUpdateFiles()
+    private static void ClearUpdateFiles(bool startingApplication = false)
     {
         // A running helper still needs the staged release and must acquire the lock before the app starts.
-        if (!TryDelete(UpdateHelperExecutable))
+        if (startingApplication)
+        {
+            File.Delete(UpdateHelperExecutable);
+        }
+        else if (!TryDelete(UpdateHelperExecutable))
         {
             throw new InvalidOperationException($"{ProductName} is finishing an update. Try again shortly.");
         }
@@ -475,7 +543,7 @@ internal sealed class WindowsInstallation : IDisposable
             {
                 return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+            catch (IOException ex) when (IsSharingViolation(ex))
             {
                 if (Stopwatch.GetElapsedTime(started) >= timeout)
                 {
@@ -486,6 +554,8 @@ internal sealed class WindowsInstallation : IDisposable
             }
         }
     }
+
+    private static bool IsSharingViolation(IOException exception) => (exception.HResult & 0xFFFF) is 32 or 33;
 
     private static bool IsRunningFrom(string executable) =>
         string.Equals(ProcessPath, executable, StringComparison.OrdinalIgnoreCase);

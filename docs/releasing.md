@@ -81,8 +81,7 @@ in-app updater.
 
 1. Resolve the [public release review](public-release.md) requirements and complete the
    [installed app smoke checks](smoke-checks.md#installed-app) in a test profile before
-   pushing the tag. Signing the release build before upload and SHA-256 calculation
-   is tracked in [T-039](../TASKS.md#t-039-prepare-dayward-gallery-for-public-distribution).
+   pushing the tag. The workflow publishes an unsigned Windows installer.
 2. Fetch `origin/main` again. Confirm the release commit is on it and that the intended
    diff, version, and notes are in that commit. If a squash or rebase changed the commit
    ID, verify the integrated release commit and repeat validation for it. If needed,
@@ -101,7 +100,7 @@ in-app updater.
 4. Follow the Release workflow run for that tag through completion. Use
    [Verify the release](development.md#verify-the-release) to check that the latest stable
    release has the expected title, tag, reviewed notes and exactly one `DaywardGallery.exe`.
-   Check its Authenticode signature, file version, size and SHA-256 digest. Verify
+   Check its file version, size, and SHA-256 digest. Verify
    download and update in the test profile. Report the workflow run and release URLs
    with the verification results.
 5. Review the failed job and any existing draft or release before retrying. For a

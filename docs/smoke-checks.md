@@ -22,8 +22,10 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    library and that repeated scans keep one row per photo. Change folders and confirm that
    the app shows photos from the new folder and leaves the original photos in place.
 7. Exit. In the test profile, back up `appsettings.json` and make the test copy invalid. Start
-   the app. Check that the dialog shows the settings path and leaves the file intact. Restore
-   the backup, choose **Yes**, and confirm that the gallery opens with the restored settings.
+   the app. Check that the dialog shows the settings path and leaves the file intact. Select
+   **Open settings folder** and check that File Explorer opens the correct folder. Select
+   **Retry** while the file is invalid, then restore the backup and select **Retry** again.
+   Confirm that the gallery opens with the restored settings. Repeat with **Cancel** to check exit.
 
 ## Bing downloads
 
@@ -36,6 +38,9 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 3. Take the test machine offline and select **Refresh wallpapers**. Check that saved
    photos remain visible, **Retry** appears, and today's file under `Logs` records a Bing warning.
    Reconnect. Check that **Retry** clears the error. The automated tests cover the 15-minute retry.
+4. After a successful check, close the app for three days. Start it online and confirm that the
+   gallery shows the available Bing wallpapers published during the gap. The automated tests
+   simulate this startup and a retry after one missed wallpaper fails to download.
 
 ## Wallpaper setup and slideshow
 
@@ -51,28 +56,40 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 ## Tray, accessibility, and appearance
 
-1. Hide the gallery with the title bar **X**. Use **Win+B** and **Shift+F10** to open the tray
-   menu. Use the **Open** command for the running app to restore the same window and selection.
+1. In a fresh test profile, hide the gallery with the title bar **X**. Check the tray notification
+   that explains how to open it again. Use **Win+B** and **Shift+F10** to open the tray menu.
+   Use **Open** to restore the same window and selection. Use **Hide to tray** and then launch
+   from Start with the icon in tray overflow. Confirm the same window opens and one process remains.
 2. With the gallery hidden, refresh from the tray. Check the notification and the last-check
    time in the tooltip. Use **Exit Dayward Gallery** and confirm the icon and process are gone.
 3. Check keyboard navigation and Narrator in the gallery and Wallpaper setup. Narrator should
    announce the list name, the selected filename and date, input labels, and action results.
 4. Switch Windows between light, dark, and a contrast theme with both windows open. Check text,
    keyboard focus, and selection. Repeat at a higher display scaling and with the gallery narrow.
-5. For an installed copy, change **Start when I sign in** and sign out and back in. Check that
-   Windows honors the setting and that an enabled sign-in launch keeps the gallery hidden.
+5. For an installed copy, change **Start when I sign in** and sign out and back in. Confirm no
+   launch with the setting off. With it on, confirm that the tray is available, the gallery stays
+   hidden, and Start opens the same process. Pin the icon outside overflow in Windows taskbar
+   settings. Exit, restart, and confirm Windows keeps the choice.
 
 ## Installed app
 
 1. In a clean Windows profile, check **Properties > Details** and the icon for
-   `DaywardGallery.exe`. Run it and cancel. Run it again and install.
+   `DaywardGallery.exe`. Run it and confirm **Start when I sign in** is selected by default.
+   Cancel, then run it again and install with the default. Confirm the `DaywardGallery` value
+   under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` points to the installed executable
+   with `--sign-in`. In another clean profile, clear the checkbox and install. Confirm that the
+   `DaywardGallery` value is absent.
 2. Check Start and **Settings > Apps > Installed apps** for **Dayward Gallery** and its
    landscape icon. Confirm the executable is at
    `%LOCALAPPDATA%\Programs\DaywardGallery\DaywardGallery.exe`.
-3. Install a starting build configured for the test release repository. From **Manage app**,
-   choose **Check for app updates**. With a newer test release available, cancel once, then accept.
-   Check that the app restarts at the new version with the selected folder and removes its update
-   helper and backup. The automated updater tests cover invalid size, checksum, and version.
+3. Install a starting build configured for the test release repository. Check the installed version
+   under **Manage app**. Choose **Check for app updates** with a current release and then with a
+   newer release that lacks the installer. Compare the messages. Go offline and check the failure
+   message. Restore the connection and publish a newer test release with an installer. Cancel the
+   download once, then accept it. Check the download failure message with an unavailable asset URL
+   or invalid installer. Retry with a valid installer and wait for **Restart to update**. Select it
+   and confirm the app restarts at the new version, keeps the selected folder and sign-in choice,
+   and removes the helper and backup. The automated tests cover invalid size, checksum, and version.
    [Set up a release test](development.md#verify-the-release)
 4. Test uninstall from the tray. Reinstall, exit the app, and test uninstall from **Installed apps**.
    Check that both paths remove the executable, shortcut, and startup entry. Reinstall again and

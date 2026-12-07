@@ -11,13 +11,13 @@ internal sealed class ReleaseUpdates(HttpClient client)
     private const string Repository = "torabi-ali/DaywardGallery";
     private const string AssetName = "DaywardGallery.exe";
 
-    public async Task<ReleaseUpdate?> CheckAsync(Version currentVersion)
+    public async Task<ReleaseCheck> CheckAsync(Version currentVersion)
     {
         using var response = await client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest")
             .ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return null;
+            return new(null, null);
         }
 
         response.EnsureSuccessStatusCode();
@@ -32,13 +32,13 @@ internal sealed class ReleaseUpdates(HttpClient client)
 
         if (version <= currentVersion)
         {
-            return null;
+            return new(version, null);
         }
 
         var asset = release.Assets?.FirstOrDefault(asset => asset?.Name == AssetName);
         if (asset is null)
         {
-            return null;
+            return new(version, null);
         }
 
         const string digestPrefix = "sha256:";
@@ -49,7 +49,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         }
 
         var url = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{asset.Name}");
-        return new ReleaseUpdate(version, url, asset.Size, Convert.FromHexString(asset.Digest[digestPrefix.Length..]));
+        var update = new ReleaseUpdate(version, url, asset.Size,
+            Convert.FromHexString(asset.Digest[digestPrefix.Length..]));
+        return new(version, update);
     }
 
     public async Task DownloadAsync(ReleaseUpdate update, string destination)
@@ -78,22 +80,40 @@ internal sealed class ReleaseUpdates(HttpClient client)
                 }
 
                 file.Position = 0;
-                if (file.Length != update.Size || !CryptographicOperations.FixedTimeEquals(
-                    await SHA256.HashDataAsync(file, timeout.Token).ConfigureAwait(false), update.Digest))
-                {
-                    throw new InvalidDataException("The download did not match the GitHub release checksum.");
-                }
+                await VerifyContentsAsync(file, update, timeout.Token).ConfigureAwait(false);
             }
 
-            if (WindowsInstallation.ReadVersion(destination) != update.Version)
-            {
-                throw new InvalidDataException("The downloaded app version did not match the GitHub release tag.");
-            }
+            VerifyVersion(destination, update.Version);
         }
         catch
         {
             File.Delete(destination);
             throw;
+        }
+    }
+
+    public static async Task VerifyStagedUpdateAsync(string path, ReleaseUpdate update)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 64 * 1024, useAsync: true);
+        await VerifyContentsAsync(file, update, CancellationToken.None).ConfigureAwait(false);
+        VerifyVersion(path, update.Version);
+    }
+
+    private static async Task VerifyContentsAsync(FileStream file, ReleaseUpdate update, CancellationToken cancellationToken)
+    {
+        if (file.Length != update.Size || !CryptographicOperations.FixedTimeEquals(
+            await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false), update.Digest))
+        {
+            throw new InvalidDataException("The download did not match the GitHub release checksum.");
+        }
+    }
+
+    private static void VerifyVersion(string path, Version version)
+    {
+        if (WindowsInstallation.ReadVersion(path) != version)
+        {
+            throw new InvalidDataException("The downloaded app version did not match the GitHub release tag.");
         }
     }
 
@@ -103,5 +123,7 @@ internal sealed class ReleaseUpdates(HttpClient client)
 
     private sealed record ReleaseAsset(string? Name, long Size, string? Digest);
 }
+
+internal sealed record ReleaseCheck(Version? LatestVersion, ReleaseUpdate? Update);
 
 internal sealed record ReleaseUpdate(Version Version, Uri Url, long Size, byte[] Digest);

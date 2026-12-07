@@ -8,6 +8,7 @@ namespace DaywardGallery.Infrastructure.Windows;
 public static partial class NativeMethods
 {
     internal const string SignInArgument = "--sign-in";
+    private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const int SPI_SETDESKWALLPAPER = 20;
     private const int SPIF_UPDATEINIFILE = 0x01;
     private const int SPIF_SENDWININICHANGE = 0x02;
@@ -88,7 +89,7 @@ public static partial class NativeMethods
 
     public static void EnableRunOnStartup()
     {
-        using var registryKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+        using var registryKey = Registry.CurrentUser.CreateSubKey(StartupRegistryKey);
         var executable = Environment.ProcessPath
             ?? throw new InvalidOperationException("The app executable path is unavailable.");
         registryKey.SetValue(StartupValueName, SignInCommand(executable));
@@ -99,9 +100,15 @@ public static partial class NativeMethods
     internal static bool IsStartupCommandFor(string? command, string executable) =>
         string.Equals(command, SignInCommand(executable), StringComparison.OrdinalIgnoreCase);
 
+    internal static bool HasStartupRegistration(string executable)
+    {
+        using var registryKey = Registry.CurrentUser.OpenSubKey(StartupRegistryKey);
+        return IsStartupCommandFor(registryKey?.GetValue(StartupValueName) as string, executable);
+    }
+
     public static void DisableRunOnStartup(string? executable = null)
     {
-        using var registryKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+        using var registryKey = Registry.CurrentUser.OpenSubKey(StartupRegistryKey, true);
         var name = StartupValueName;
         if (executable is null || IsStartupCommandFor(registryKey?.GetValue(name) as string, executable))
         {

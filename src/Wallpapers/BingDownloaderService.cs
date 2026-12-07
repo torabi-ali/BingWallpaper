@@ -19,8 +19,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     private const int OldestArchiveOffset = 7;
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(12);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan BackfillTimeout = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(3);
 
     private readonly SemaphoreSlim _checkLock = new(1);
     private CheckState? _lastCheck;
@@ -39,11 +38,12 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                 return previous.Failed ? BingDownloadResult.Failed : BingDownloadResult.Current;
             }
 
-            var backfill = previous?.ArchiveFilled != true;
-            var result = await DownloadAsync(folder, backfill, cancellationToken);
+            var previousDate = previous?.LatestPublicationDate;
+            var (result, latestDate) = await DownloadAsync(folder, previousDate, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var failed = result.HasFlag(BingDownloadResult.Failed);
-            _lastCheck = new CheckState(folder, now, failed, ArchiveFilled: !backfill || !failed);
+            _lastCheck = new CheckState(folder, now, failed, ArchiveFilled: previous?.ArchiveFilled == true || !failed,
+                LatestPublicationDate: failed ? previousDate : latestDate ?? previousDate);
             try
             {
                 await WriteFileAsync(statePath, JsonSerializer.SerializeToUtf8Bytes(_lastCheck), overwrite: true,
@@ -62,43 +62,64 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
-    private async Task<BingDownloadResult> DownloadAsync(string folder, bool backfill, CancellationToken cancellationToken)
+    private async Task<(BingDownloadResult Result, DateOnly? LatestDate)> DownloadAsync(string folder,
+        DateOnly? previousDate, CancellationToken cancellationToken)
     {
         using var client = clients.CreateClient(ClientName);
         var market = Uri.EscapeDataString(getMarket());
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(backfill ? BackfillTimeout : CheckTimeout);
+        timeout.CancelAfter(DownloadTimeout);
         var dates = new HashSet<DateOnly>();
-        var result = await DownloadPageAsync(0, backfill ? ArchivePageSize : 1);
-        if (backfill)
+        DateOnly? latestDate = null;
+        var result = BingDownloadResult.Current;
+        if (!await DownloadPageAsync(0))
         {
             // Bing caps the offset at seven, so the two pages overlap by one day.
-            result |= timeout.IsCancellationRequested ? BingDownloadResult.Failed
-                : await DownloadPageAsync(OldestArchiveOffset, ArchivePageSize);
+            if (timeout.IsCancellationRequested)
+            {
+                result |= BingDownloadResult.Failed;
+            }
+            else
+            {
+                await DownloadPageAsync(OldestArchiveOffset);
+            }
         }
 
-        return result;
+        return (result, latestDate);
 
-        async Task<BingDownloadResult> DownloadPageAsync(int offset, int count)
+        async Task<bool> DownloadPageAsync(int offset)
         {
-            var pageResult = BingDownloadResult.Current;
             try
             {
                 var archive = await client.GetFromJsonAsync<BingArchive>(
-                    $"HPImageArchive.aspx?format=js&idx={offset}&n={count}&mkt={market}", timeout.Token);
+                    $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={market}", timeout.Token);
                 if (archive?.Images is not { } images || (offset == 0 && images.Length == 0))
                 {
                     throw new InvalidDataException("Bing returned an empty wallpaper list.");
                 }
 
-                for (var index = 0; index < Math.Min(count, images.Length); index++)
+                for (var index = 0; index < Math.Min(ArchivePageSize, images.Length); index++)
                 {
                     var image = images[index];
+                    var newest = offset == 0 && index == 0;
+                    DateOnly? publishedOn = DateOnly.TryParseExact(image?.StartDate, "yyyyMMdd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var date) ? date : null;
+                    var reachedPrevious = publishedOn <= previousDate;
+                    // Still check the latest wallpaper when restarting or changing folders.
+                    if (newest)
+                    {
+                        latestDate = publishedOn;
+                    }
+                    else if (reachedPrevious)
+                    {
+                        return true;
+                    }
+
                     try
                     {
-                        pageResult |= await DownloadImageAsync(client, folder, image, dates, timeout.Token);
+                        result |= await DownloadImageAsync(client, folder, image, publishedOn, dates, timeout.Token);
                     }
-                    catch (HttpRequestException ex) when ((offset > 0 || index > 0)
+                    catch (HttpRequestException ex) when (!newest
                         && (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                         && !timeout.IsCancellationRequested)
                     {
@@ -109,7 +130,12 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                     {
                         logger.LogWarning(ex, "Could not save the Bing wallpaper for {WallpaperDate}. {FailureReason}",
                             image?.StartDate, ex.GetBaseException().Message);
-                        pageResult |= BingDownloadResult.Failed;
+                        result |= BingDownloadResult.Failed;
+                    }
+
+                    if (reachedPrevious)
+                    {
+                        return true;
                     }
                 }
             }
@@ -118,15 +144,15 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                 cancellationToken.ThrowIfCancellationRequested();
                 logger.LogWarning(ex, "Could not get the Bing wallpapers for {WallpaperFolder}. {FailureReason}",
                     folder, ex.GetBaseException().Message);
-                pageResult |= BingDownloadResult.Failed;
+                result |= BingDownloadResult.Failed;
             }
 
-            return pageResult;
+            return false;
         }
     }
 
     private async Task<BingDownloadResult> DownloadImageAsync(HttpClient client, string folder, BingImage? image,
-        HashSet<DateOnly> dates, CancellationToken cancellationToken)
+        DateOnly? publicationDate, HashSet<DateOnly> dates, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (image is null)
@@ -139,8 +165,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             return BingDownloadResult.Current;
         }
 
-        if (!DateOnly.TryParseExact(image.StartDate, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None,
-            out var publishedOn) || !TryGetImageUri(image.Url, out var standard))
+        if (publicationDate is not { } publishedOn || !TryGetImageUri(image.Url, out var standard))
         {
             throw new InvalidDataException("Bing returned invalid wallpaper metadata.");
         }
@@ -265,7 +290,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
-    private sealed record CheckState(string Folder, DateTimeOffset CheckedAt, bool Failed, bool? ArchiveFilled);
+    private sealed record CheckState(string Folder, DateTimeOffset CheckedAt, bool Failed, bool? ArchiveFilled,
+        DateOnly? LatestPublicationDate);
 
     private sealed record BingArchive(BingImage?[]? Images);
 

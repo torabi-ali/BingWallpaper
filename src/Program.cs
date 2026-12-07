@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Security;
@@ -12,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Core;
 using Serilog.Formatting.Json;
+using Forms = System.Windows.Forms;
 
 namespace DaywardGallery;
 
@@ -23,6 +26,7 @@ internal static class Program
         using var installation = new WindowsInstallation();
         try
         {
+            Forms.Application.EnableVisualStyles();
             if (!installation.StartApplication(args))
             {
                 return 0;
@@ -87,7 +91,7 @@ internal static class Program
     private static bool TryLoadSettings(IServiceProvider services, ILogger<App> logger,
         [NotNullWhen(true)] out ApplicationSettings? settings)
     {
-        var path = Path.Combine(WindowsInstallation.DataDirectory, "appsettings.json");
+        var path = WindowsInstallation.UserSettingsPath;
         while (true)
         {
             try
@@ -100,17 +104,49 @@ internal static class Program
             {
                 logger.LogError(ex, "Could not load settings from {SettingsPath}. {FailureReason}",
                     path, ex.GetBaseException().Message);
-                var retry = MessageBox.Show($"Could not load the app settings.\n\n{path}\n\n"
-                    + $"{ex.GetBaseException().Message}\n\nFix the file or move it to use the defaults. Try again?",
-                    WindowsInstallation.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Error,
-                    MessageBoxResult.No);
-                if (retry != MessageBoxResult.Yes)
+                if (!RetrySettings(path, ex.GetBaseException().Message, logger))
                 {
                     settings = null;
                     return false;
                 }
             }
         }
+    }
+
+    private static bool RetrySettings(string path, string reason, ILogger<App> logger)
+    {
+        var exit = Forms.TaskDialogButton.Cancel;
+        var page = new Forms.TaskDialogPage
+        {
+            Caption = WindowsInstallation.DisplayName,
+            Heading = "Could not load the app settings",
+            Text = $"{path}\n\n{reason}\n\nOpen the settings folder. Repair the file or move it to use "
+                + "the defaults, then select Retry.",
+            Icon = Forms.TaskDialogIcon.Error,
+            AllowCancel = true,
+            DefaultButton = exit
+        };
+        var openFolder = page.Buttons.Add("Open settings &folder", allowCloseDialog: false);
+        openFolder.Click += (_, _) =>
+        {
+            try
+            {
+                using var folder = Process.Start(new ProcessStartInfo
+                {
+                    FileName = Path.GetDirectoryName(path)!,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not open the folder for {SettingsPath}.", path);
+                page.Text = $"Could not open the settings folder. Open it in File Explorer.\n\n{path}\n\n"
+                    + "Repair or move the file, then select Retry.";
+            }
+        };
+        var retry = page.Buttons.Add("&Retry");
+        page.Buttons.Add(exit);
+        return Forms.TaskDialog.ShowDialog(page) == retry;
     }
 
     private static ServiceProvider CreateServices(WindowsInstallation installation, Logger fileLogger)
@@ -142,9 +178,9 @@ internal static class Program
             logging.AddSerilog(fileLogger);
         });
 
-        var userSettingsPath = Path.Combine(WindowsInstallation.DataDirectory, "appsettings.json");
         services.AddSingleton<ISettingService>(_ => new SettingService(
-            userSettingsPath, WindowsInstallation.IsDevelopment));
+            WindowsInstallation.UserSettingsPath, WindowsInstallation.IsDevelopment,
+            WindowsInstallation.IsInstalled ? WindowsInstallation.HasStartupRegistration : null));
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<WallpaperLibrary>();

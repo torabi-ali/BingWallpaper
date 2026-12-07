@@ -33,6 +33,38 @@ public class SettingServiceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void LoadDataUsesTheInstalledStartupRegistrationWhenThereIsNoOverride(bool registered)
+    {
+        File.WriteAllText(SettingsPath, """{ "ApplicationSettings": { "InitialLoadingImageCount": 4 } }""");
+        var service = new SettingService(SettingsPath, hasStartupRegistration: () => registered);
+
+        var settings = service.LoadData();
+
+        Assert.AreEqual(registered, settings.RunOnStartup);
+        Assert.AreEqual(4, settings.InitialLoadingImageCount);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SaveStartupChoicePersistsTheChoiceWithoutOverridingOtherSettings(bool enabled)
+    {
+        File.WriteAllText(SettingsPath, """{ "ApplicationSettings": { "InitialLoadingImageCount": 5 } }""");
+        var service = new SettingService(SettingsPath,
+            hasStartupRegistration: () => throw new AssertFailedException("The saved choice should take precedence."));
+
+        service.SaveStartupChoice(enabled);
+        var settings = service.LoadData();
+
+        Assert.AreEqual(enabled, settings.RunOnStartup);
+        Assert.AreEqual(5, settings.InitialLoadingImageCount);
+        using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+        Assert.IsFalse(document.RootElement.GetProperty("ApplicationSettings").TryGetProperty("BasePath", out _));
+    }
+
+    [TestMethod]
     public void DevelopmentUsesSeparateDefaultsAndHonorsUserOverrides()
     {
         var service = new SettingService(SettingsPath, isDevelopment: true);

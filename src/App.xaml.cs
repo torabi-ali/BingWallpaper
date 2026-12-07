@@ -18,6 +18,9 @@ public partial class App : Application
     private TrayIcon? _trayIcon;
     private DispatcherTimer? _wallpaperRefreshTimer;
     private MainViewModel? _mainViewModel;
+    private CancellationTokenSource? _activationStop;
+    private bool _showedTrayHint;
+    private bool _isShuttingDown;
 
     public static IServiceProvider ServiceProvider => (Current as App)?._services
         ?? throw new InvalidOperationException("Application services are unavailable before startup.");
@@ -38,16 +41,21 @@ public partial class App : Application
         MainWindow = window;
         window.Closing += (_, args) =>
         {
-            // WPF ignores Closing cancellation during application shutdown.
-            args.Cancel = true;
-            window.Hide();
+            if (!_isShuttingDown)
+            {
+                args.Cancel = true;
+                HideGallery();
+            }
         };
         var viewModel = _services.GetRequiredService<MainViewModel>();
         _mainViewModel = viewModel;
         var commands = new AppMenuCommands(this, window, viewModel);
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
-        System.Windows.Forms.Application.EnableVisualStyles();
         _trayIcon = new TrayIcon(commands);
+        _activationStop = new CancellationTokenSource();
+        _ = GalleryActivation.ForCurrentProcess().ListenAsync(
+            () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
+            _services.GetRequiredService<ILogger<App>>(), _activationStop.Token);
         viewModel.AnnounceFeedback += feedback =>
         {
             if (feedback == GalleryFeedback.Refresh && !window.IsActive
@@ -82,6 +90,7 @@ public partial class App : Application
             {
                 await Task.Run(prepareExit);
             }
+            _isShuttingDown = true;
             Shutdown();
         }
         catch
@@ -92,12 +101,52 @@ public partial class App : Application
         }
     }
 
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        _isShuttingDown = !e.Cancel;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _activationStop?.Cancel();
+        _activationStop?.Dispose();
         _wallpaperRefreshTimer?.Stop();
         _ = _mainViewModel?.StopRefreshAsync();
         _trayIcon?.Dispose();
         base.OnExit(e);
+    }
+
+    internal void HideGallery()
+    {
+        if (MainWindow is not { IsVisible: true } window)
+        {
+            return;
+        }
+
+        window.Hide();
+        if (_showedTrayHint)
+        {
+            return;
+        }
+        _showedTrayHint = true;
+
+        var hintPath = Path.Combine(WindowsInstallation.DataDirectory, "tray-hint-shown");
+        try
+        {
+            if (File.Exists(hintPath))
+            {
+                return;
+            }
+            using var marker = File.Create(hintPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _services.GetRequiredService<ILogger<App>>().LogWarning(ex, "Could not save the tray hint state.");
+        }
+        const string trayHint = "Open the gallery from the Dayward Gallery icon in the system tray or hidden icons.";
+        _trayIcon?.ShowNotification(WindowsInstallation.IsInstalled
+            ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
 
     internal static void ShowWallpaperSetup(bool focusFolder = false)

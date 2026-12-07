@@ -31,9 +31,11 @@ public class ReleaseUpdatesTests
             return ReleaseResponse("v3.0.0", name, 3, $"sha256:{Convert.ToHexString(digest)}");
         });
 
-        var update = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+        var check = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+        var update = check.Update;
 
         Assert.IsNotNull(update);
+        Assert.AreEqual(update.Version, check.LatestVersion);
         Assert.AreEqual(new Version(3, 0, 0), update.Version);
         Assert.AreEqual(new Uri(AssetUri, name), update.Url);
         Assert.AreEqual(3L, update.Size);
@@ -44,11 +46,14 @@ public class ReleaseUpdatesTests
     [DataRow("v2.9.2", AssetName)]
     [DataRow("v2.9.1", AssetName)]
     [DataRow("v3.0.0", "legacy-setup.exe")]
-    public async Task CheckIgnoresCurrentOlderAndLegacyReleases(string tag, string assetName)
+    public async Task CheckReportsLatestVersionWhenThereIsNoUsableUpdate(string tag, string assetName)
     {
         using var client = CreateClient(_ => ReleaseResponse(tag, assetName, 0, null));
 
-        Assert.IsNull(await new ReleaseUpdates(client).CheckAsync(InstalledVersion));
+        var check = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+
+        Assert.AreEqual(Version.Parse(tag[1..]), check.LatestVersion);
+        Assert.IsNull(check.Update);
     }
 
     [TestMethod]
@@ -56,7 +61,10 @@ public class ReleaseUpdatesTests
     {
         using var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        Assert.IsNull(await new ReleaseUpdates(client).CheckAsync(InstalledVersion));
+        var check = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+
+        Assert.IsNull(check.LatestVersion);
+        Assert.IsNull(check.Update);
     }
 
     [TestMethod]
@@ -69,7 +77,10 @@ public class ReleaseUpdatesTests
             Content = new StringContent(release, Encoding.UTF8, "application/json")
         });
 
-        Assert.IsNull(await new ReleaseUpdates(client).CheckAsync(InstalledVersion));
+        var check = await new ReleaseUpdates(client).CheckAsync(InstalledVersion);
+
+        Assert.AreEqual(new Version(3, 0, 0), check.LatestVersion);
+        Assert.IsNull(check.Update);
     }
 
     [TestMethod]
@@ -116,6 +127,25 @@ public class ReleaseUpdatesTests
         await new ReleaseUpdates(client).DownloadAsync(update, destination);
 
         CollectionAssert.AreEqual(bytes, File.ReadAllBytes(destination));
+    }
+
+    [TestMethod]
+    public async Task RestartVerificationRejectsAStagedAssetThatChangedAfterDownload()
+    {
+        var executable = typeof(ApplicationSettings).Assembly.Location;
+        var bytes = File.ReadAllBytes(executable);
+        var update = new ReleaseUpdate(WindowsInstallation.ReadVersion(executable), AssetUri, bytes.Length,
+            SHA256.HashData(bytes));
+        var destination = _workspace.GetPath("DaywardGallery.pending");
+        File.WriteAllBytes(destination, bytes);
+
+        await ReleaseUpdates.VerifyStagedUpdateAsync(destination, update);
+        bytes[^1] ^= 1;
+        File.WriteAllBytes(destination, bytes);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            ReleaseUpdates.VerifyStagedUpdateAsync(destination, update));
+        StringAssert.Contains(error.Message, "checksum");
     }
 
     [TestMethod]

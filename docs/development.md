@@ -64,12 +64,14 @@ to check which SDK it uses.
 The build embeds `src/appsettings.json` and `src/appsettings.Development.json`. Wallpaper setup
 saves the `ApplicationSettings` section in the app data folder's `appsettings.json` and preserves
 other keys. These overrides take precedence over the embedded defaults. Restart after editing
-the file by hand. If startup reports a settings error, repair the file or move it to use the
-defaults, then select **Yes** to retry.
+the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
+the file or move it to use the defaults, then select **Retry**.
 
 - `BasePath` accepts a full folder path and expands Windows environment variables.
-- `RunOnStartup` controls the installed app's **Start when I sign in** option and defaults to `true`
-  for that app.
+- `RunOnStartup` controls the installed app's **Start when I sign in** option. It is on by default
+  for new installs. Users can clear it during installation or later in **Wallpaper setup…**.
+  Upgrades keep the saved choice or use the existing Windows startup entry when the settings file
+  has no choice saved.
 - `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The first
   page is capped at 100. **Load older wallpapers** adds up to 10 at a time.
 
@@ -83,11 +85,14 @@ the gallery can show the selected folder's index while the first scan runs.
 
 The downloader uses the Windows region and preferred language. Its first check requests two
 overlapping archive pages for up to 15 dates. The app keeps completed files if a download fails.
-`bing-wallpaper.json` records the check time and archive status for each app data folder.
+`bing-wallpaper.json` records the check time, archive status, and latest publication date from
+the last completed check.
 
-After the archive is complete, the app requests only the newest photo. The five-minute gallery
-refresh checks whether Bing is due. Successful checks are due after 12 hours and failed checks
-after 15 minutes. A folder change or a manual refresh checks Bing immediately.
+On startup and every five minutes while the app runs, the gallery checks whether Bing is due.
+Successful checks are due after 12 hours and failed checks after 15 minutes. A folder change or
+a manual refresh checks Bing immediately. The downloader reads the recent archive and stops when
+it reaches the last completed publication date. It checks a second page if needed to fill a
+longer gap. A failed check keeps the previous date so a retry can fill any remaining gaps.
 
 The downloader tries UHD first, then the standard JPEG if needed. It saves `Bing-yyyyMMdd.jpg`
 with the publication date as its modification date and leaves any existing file with the same
@@ -128,7 +133,7 @@ and a copy of an existing database.
 
 Use the [release procedure](releasing.md) to select a version, write release notes, and tag or
 publish a verified commit. See the [public release review](public-release.md) for the name and
-icon, redistribution terms, and signing plan.
+icon, redistribution terms, and installer verification.
 
 Set `<Version>` in `src/DaywardGallery.csproj` to a new three-part version. The release is a
 self-contained executable for 64-bit Windows. The same executable installs the app and runs it from
@@ -137,10 +142,15 @@ self-contained executable for 64-bit Windows. The same executable installs the a
 ### Installation and update handoff
 
 The running app checks GitHub and verifies the download size, SHA-256 digest, and file version.
-It saves the verified release as `DaywardGallery.pending`. The app starts a temporary copy of
-itself named `DaywardGallery-update.exe` and exits. The copy waits for the app process to exit and
-takes the installation lock before it replaces the executable, updates registration, and restarts
-the app. First install and manual upgrades use the same placement and registration code.
+It saves the verified release as `DaywardGallery.pending`. When the user selects **Restart to update**,
+the app starts a temporary copy of itself named `DaywardGallery-update.exe` and exits. The copy
+waits for the app process to exit and takes the installation lock before it replaces the executable,
+updates registration, and restarts the app. A normal launch clears a staged download that the user
+left unapplied. First install and manual upgrades use the same placement and registration code.
+
+An ordinary launch that finds a running app asks that instance to show the gallery. The request
+uses a same-user named pipe scoped to the Windows session and app data folder. A second sign-in
+launch keeps the gallery quiet.
 
 The replacement keeps a backup of the previous executable until restart. If registration or
 process launch fails after replacement, the installer restores the backup. If the update reports

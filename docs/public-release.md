@@ -42,30 +42,13 @@ If the publisher chooses to avoid bundling the runtime, assess a framework-depen
 that requires Microsoft's .NET Desktop Runtime. Audit its output for any other redistributable
 files and verify the prerequisite on a clean Windows profile.
 
-## Signing
+## Windows installer verification
 
-The v1.0.0 installer is unsigned. The current workflow checks metadata and the asset digest.
-Adding a signing step is tracked in T-039.
-[GitHub release](https://github.com/torabi-ali/DaywardGallery/releases/tag/v1.0.0) ·
-[T-039](../TASKS.md#t-039-prepare-dayward-gallery-for-public-distribution)
-
-Use a publicly trusted Authenticode signing identity for the publisher. Use a code-signing
-certificate from a public certificate authority that can validate the publisher. For an eligible
-publisher, Azure Artifact Signing Public Trust can provide the same type of signature. The service
-currently limits individual enrollment to the US and Canada. Provider selection and enrollment are
-pending.
-[Windows code-signing options][signing-options]
-
-Sign the final single-file executable with SHA-256 and an RFC 3161 SHA-256 timestamp. Verify it
-with `signtool verify /pa /all /tw /v DaywardGallery.exe` and fail the release check on a missing
-or invalid signature or timestamp. Sign before the workflow uploads the file or calculates its
-SHA-256 digest. Check the signature and publisher again on the GitHub download.
-[SignTool documentation][signtool] · [Authenticode timestamps][timestamp]
+GitHub releases use unsigned Windows installers. The release workflow checks the executable
+metadata, asset size, and SHA-256 digest.
+[Release verification steps](development.md#verify-the-release)
 
 [runtime-files]: https://github.com/dotnet/core/blob/main/license-information-windows.md
 [runtime-terms]: https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
 [sdk-terms]: https://learn.microsoft.com/en-us/legal/windows-sdk/license
 [sdk-redist]: https://learn.microsoft.com/en-us/legal/windows-sdk/redist
-[signing-options]: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
-[signtool]: https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool
-[timestamp]: https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures

@@ -11,6 +11,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly ContextMenuStrip _menu;
     private readonly NotifyIcon _notifyIcon;
     private readonly AppMenuCommands _commands;
+    private readonly ToolStripMenuItem? _updateItem;
 
     public TrayIcon(AppMenuCommands commands)
     {
@@ -27,8 +28,9 @@ internal sealed class TrayIcon : IDisposable
         if (commands.IsInstalled)
         {
             _menu.Items.Add(new ToolStripSeparator());
-            var manage = new ToolStripMenuItem("&Manage app");
-            manage.DropDownItems.Add(Item("&Check for app updates", commands.Update));
+            var manage = new ToolStripMenuItem($"&Manage app · Version {WindowsInstallation.CurrentVersion}");
+            _updateItem = Item(commands.UpdateMenuText, commands.Update);
+            manage.DropDownItems.Add(_updateItem);
             manage.DropDownItems.Add(Item($"&Uninstall {WindowsInstallation.ProductName}…", commands.Uninstall));
             _menu.Items.Add(manage);
         }
@@ -42,7 +44,7 @@ internal sealed class TrayIcon : IDisposable
             ContextMenuStrip = _menu,
             Text = $"{WindowsInstallation.DisplayName} · {commands.Status}"
         };
-        commands.PropertyChanged += UpdateTooltip;
+        commands.PropertyChanged += UpdateMenu;
         _notifyIcon.MouseClick += (_, args) =>
         {
             if (args.Button == MouseButtons.Left)
@@ -62,17 +64,21 @@ internal sealed class TrayIcon : IDisposable
             warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
     }
 
-    private void UpdateTooltip(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    private void UpdateMenu(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(AppMenuCommands.Status))
         {
             _notifyIcon.Text = $"{WindowsInstallation.DisplayName} · {_commands.Status}";
         }
+        else if (args.PropertyName == nameof(AppMenuCommands.UpdateMenuText) && _updateItem is not null)
+        {
+            _updateItem.Text = _commands.UpdateMenuText;
+        }
     }
 
     public void Dispose()
     {
-        _commands.PropertyChanged -= UpdateTooltip;
+        _commands.PropertyChanged -= UpdateMenu;
         _notifyIcon.Dispose();
         _menu.Dispose();
         _icon.Dispose();
