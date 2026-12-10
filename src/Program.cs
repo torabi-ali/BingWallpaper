@@ -169,7 +169,8 @@ internal static class Program
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton(provider => new BingDownloaderService(provider.GetRequiredService<IHttpClientFactory>(),
             Path.Combine(WindowsInstallation.DataDirectory, "bing-wallpaper.json"),
-            provider.GetRequiredService<ILogger<BingDownloaderService>>(), TimeProvider.System, BingMarket.GetWindowsMarket));
+            provider.GetRequiredService<ILogger<BingDownloaderService>>(), TimeProvider.System, BingMarket.GetWindowsMarket,
+            provider.GetRequiredService<WallpaperLibrary>()));
         services.AddSingleton(installation);
 
         services.AddLogging(logging =>

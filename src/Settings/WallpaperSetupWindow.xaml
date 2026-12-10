@@ -39,7 +39,7 @@
                 <Button Content="_Browse…" Click="BrowseFolder" Margin="0,0,8,4" />
                 <Button Content="_Copy path" Command="{Binding CopyPathCommand}" Margin="0,0,0,4" />
             </WrapPanel>
-            <TextBlock Text="The app saves Bing wallpapers and shows local photos from this folder."
+            <TextBlock Text="The gallery shows photos from this folder and saves new daily wallpapers here."
                        TextWrapping="Wrap" Margin="0,4,0,0" />
 
             <Separator Margin="0,16" />

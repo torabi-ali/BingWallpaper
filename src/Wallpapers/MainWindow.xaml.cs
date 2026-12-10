@@ -34,16 +34,14 @@ public partial class MainWindow : Window
         PreviewColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         var shortGallery = e.NewSize.Height < 300;
         var compact = narrow && shortGallery;
-        LibraryRow.Height = new GridLength(narrow && !compact ? 2 : 1, GridUnitType.Star);
-        PreviewRow.Height = narrow ? new GridLength(compact ? 2 : 3, GridUnitType.Star) : new GridLength(0);
+        PreviewRow.Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumn(Preview, narrow ? 0 : 1);
         Grid.SetRow(Preview, narrow ? 1 : 0);
         Preview.Margin = narrow ? new Thickness(0, 4, 0, 0) : new Thickness(12, 0, 0, 0);
         var shortPreview = e.NewSize.Height < (narrow ? 520 : 400);
         Caption.MaxHeight = compact ? 34 : shortPreview ? 68 : 128;
         PhotoStatusScroll.MaxHeight = compact ? 28 : 48;
-        LibraryLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetRow(HistoryFeedback, compact ? 2 : 3);
+        Grid.SetRow(HistoryFeedback, compact ? 1 : 2);
         Grid.SetColumn(HistoryFeedback, compact ? 1 : 0);
         Grid.SetColumnSpan(HistoryFeedback, compact ? 1 : 2);
         HistoryFeedback.Margin = compact ? new Thickness(6, 4, 0, 0) : new Thickness(0);
@@ -85,6 +83,12 @@ public partial class MainWindow : Window
         if (feedback == GalleryFeedback.WallpaperSet)
         {
             ShowToast("Wallpaper set.");
+            return;
+        }
+
+        if (feedback == GalleryFeedback.BingMetadataCopied)
+        {
+            ShowToast("Photo source details copied.");
             return;
         }
 
@@ -146,5 +150,14 @@ public partial class MainWindow : Window
     private void CaptionImageChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         ((ScrollViewer)sender).ScrollToTop();
+    }
+
+    private void OpenPhotoSource(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
     }
 }

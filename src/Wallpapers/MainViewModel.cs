@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Windows;
@@ -37,6 +38,8 @@ public class MainViewModel : BaseViewModel
     public RelayCommand ShowInFolderCommand { get; }
     public RelayCommand RetryRefreshCommand { get; }
     public RelayCommand ChooseFolderCommand { get; }
+    public RelayCommand OpenBingLinkCommand { get; }
+    public RelayCommand CopyBingMetadataCommand { get; }
 
     public string RefreshStatus { get; private set; } = "Scanning the wallpaper folder…";
     public string? GalleryRefreshStatus => UnavailableFolder is { } path ? $"{RefreshStatus} {path}"
@@ -106,6 +109,27 @@ public class MainViewModel : BaseViewModel
             _ => CanRetryRefresh);
         ChooseFolderCommand = new RelayCommand(_ => App.ShowWallpaperSetup(focusFolder: true),
             _ => CanChooseFolder);
+        OpenBingLinkCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is Uri uri)
+            {
+                RunBingAction(() =>
+                {
+                    using var browser = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                }, "Could not open the Bing link.");
+            }
+        }, parameter => parameter is Uri);
+        CopyBingMetadataCommand = new RelayCommand(_ =>
+        {
+            if (SelectedImage?.BingDetails is { } details)
+            {
+                RunBingAction(() =>
+                {
+                    Clipboard.SetText(details.ToJson());
+                    AnnounceFeedback?.Invoke(GalleryFeedback.BingMetadataCopied);
+                }, "Could not copy photo source details.");
+            }
+        }, _ => SelectedImage?.BingDetails is not null);
 
         Initialization = _refreshTask = InitializeAsync(_refreshCancellation.Token);
     }
@@ -222,7 +246,7 @@ public class MainViewModel : BaseViewModel
                     continue;
                 }
 
-                if (bingResult.HasFlag(BingDownloadResult.Downloaded))
+                if ((bingResult & (BingDownloadResult.Downloaded | BingDownloadResult.MetadataUpdated)) != 0)
                 {
                     var updated = await Task.Run(() => _library.RefreshAsync(folder, cancellationToken), cancellationToken);
                     if (folder != _settings.BasePath)
@@ -287,8 +311,8 @@ public class MainViewModel : BaseViewModel
         _loadedFolder = folder;
         _allImages = images;
         var visible = images.Take(count).ToList();
-        if (!_images.Select(image => (image.Path, image.ModifiedUtc))
-            .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc))))
+        if (!_images.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))
+            .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))))
         {
             _images.Clear();
             foreach (var image in visible)
@@ -356,6 +380,20 @@ public class MainViewModel : BaseViewModel
         ? $"Wallpaper file unavailable. Select another image. {image.Path}"
         : null;
 
+    private void RunBingAction(Action action, string failureMessage)
+    {
+        try
+        {
+            action();
+            UpdatePhotoStatus(GetMissingFileStatus());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ExternalException)
+        {
+            _logger.LogWarning(ex, "{BingActionFailure} {FailureReason}", failureMessage, ex.Message);
+            UpdatePhotoStatus($"{failureMessage} {ex.Message}", announce: true);
+        }
+    }
+
     private void FinishRefresh(string status, bool canRetry = false, string? unavailableFolder = null,
         bool succeeded = false)
     {
@@ -404,5 +442,6 @@ internal enum GalleryFeedback
     History,
     Photo,
     Refresh,
-    WallpaperSet
+    WallpaperSet,
+    BingMetadataCopied
 }

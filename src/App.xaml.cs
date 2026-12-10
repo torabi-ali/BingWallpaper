@@ -50,6 +50,7 @@ public partial class App : Application
         var viewModel = _services.GetRequiredService<MainViewModel>();
         _mainViewModel = viewModel;
         var commands = new AppMenuCommands(this, window, viewModel);
+        window.WallpaperSetupButton.Command = commands.WallpaperSetup;
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         _trayIcon = new TrayIcon(commands);
         _activationStop = new CancellationTokenSource();

@@ -13,4 +13,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     }
 
     public DbSet<ImageInfo> Images { get; set; }
+
+    internal DbSet<BingPhotoMetadata> BingPhotoMetadata { get; set; }
 }

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using DaywardGallery.Data;
 using DaywardGallery.Settings;
 using DaywardGallery.Wallpapers;
 using Microsoft.EntityFrameworkCore;
@@ -18,10 +19,22 @@ public class BingDownloaderServiceTests
     private const string UhdUrl = "/th?id=OHR.Fixture_UHD.jpg";
     private static readonly DateTimeOffset Start = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
     private readonly TestWorkspace _workspace = new();
+    private ApplicationDbContext _db = null!;
     private string StatePath => _workspace.GetPath("bing-wallpaper.json");
 
+    [TestInitialize]
+    public async Task CreateDatabase()
+    {
+        _db = _workspace.CreateDbContext();
+        await _db.Database.MigrateAsync();
+    }
+
     [TestCleanup]
-    public void DeleteTemporaryDirectory() => _workspace.Dispose();
+    public void DeleteTemporaryDirectory()
+    {
+        _db.Dispose();
+        _workspace.Dispose();
+    }
 
     [TestMethod]
     [DataRow(false)]
@@ -60,14 +73,20 @@ public class BingDownloaderServiceTests
             return new HttpResponseMessage { Content = new ByteArrayContent(photo) };
         });
 
-        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, clock), folder));
+        var initialResult = BingDownloadResult.Downloaded;
+        if (upgrade)
+        {
+            initialResult |= BingDownloadResult.MetadataUpdated;
+        }
+
+        Assert.AreEqual(initialResult, await CheckAsync(CreateService(handler, clock), folder));
         Assert.HasCount(15, Directory.GetFiles(folder));
         var oldest = Path.Combine(folder, "Bing-20261122.jpg");
         Assert.AreEqual(new DateTime(2026, 11, 22), File.GetLastWriteTime(oldest).Date);
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(firstPhoto));
         CollectionAssert.AreEqual(new[] { "?format=js&idx=0&n=8&mkt=ja-JP", "?format=js&idx=7&n=8&mkt=ja-JP" },
             archiveQueries.ToArray());
-        var initialDownloads = upgrade ? 14 : 15;
+        const int initialDownloads = 15;
         Assert.AreEqual(initialDownloads, imageDownloads);
 
         var restarted = CreateService(handler, clock);
@@ -96,8 +115,7 @@ public class BingDownloaderServiceTests
     [DataRow(20, false)]
     public async Task StartupDownloadsAndIndexesMissedWallpapers(int daysAway, bool legacyState)
     {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
+        var db = _db;
         var clock = new TestClock(Start);
         var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
         var latest = DateOnly.FromDateTime(Start.UtcDateTime);
@@ -123,7 +141,10 @@ public class BingDownloaderServiceTests
         {
             File.WriteAllText(StatePath, JsonSerializer.Serialize(new
             {
-                Folder = folder, CheckedAt = Start, Failed = false, ArchiveFilled = true
+                Folder = folder,
+                CheckedAt = Start,
+                Failed = false,
+                ArchiveFilled = true
             }));
         }
         else
@@ -302,8 +323,7 @@ public class BingDownloaderServiceTests
     [TestMethod]
     public async Task PartialBackfillShowsAvailablePhotosAndRetryDownloadsTheMissingPhoto()
     {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
+        var db = _db;
         var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
         var existing = Path.Combine(folder, "local.jpg");
         var photo = CreateJpeg();
@@ -366,8 +386,98 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(5, archiveChecks);
     }
 
+    [TestMethod]
+    public async Task ArchiveDetailsStayWithTheVerifiedPhotoAndKeepUnknownFields()
+    {
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
+        var library = new WallpaperLibrary(_db);
+        var photo = CreateJpeg();
+        using var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/th"
+            ? new HttpResponseMessage { Content = new ByteArrayContent(photo) }
+            : ArchiveWithDetails("20261206"));
+
+        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, new TestClock(Start)), folder));
+        var image = (await library.RefreshAsync(folder, CancellationToken.None)).Single();
+        var details = image.BingDetails!;
+        Assert.AreEqual("A winter morning", image.DisplayName);
+        Assert.AreEqual("A snowy field (© Example Photographer)", details.Copyright);
+        Assert.AreEqual(new DateOnly(2026, 12, 6), details.PublishedOn);
+        Assert.AreEqual("https://www.bing.com/search?q=winter", details.AboutUrl?.AbsoluteUri);
+        Assert.IsNull(details.QuizUrl);
+        Assert.AreEqual(BingDownloaderService.BaseAddress.GetLeftPart(UriPartial.Authority) + UhdUrl,
+            details.ImageUrl?.AbsoluteUri);
+        using var exported = JsonDocument.Parse(details.ToJson());
+        Assert.AreEqual("ja-JP", exported.RootElement.GetProperty("market").GetString());
+        var entry = exported.RootElement.GetProperty("image");
+        Assert.AreEqual("202612060800", entry.GetProperty("fullstartdate").GetString());
+        Assert.AreEqual(42, entry.GetProperty("futurefield").GetInt32());
+
+        var otherFolder = Directory.CreateDirectory(_workspace.GetPath("Other")).FullName;
+        await library.RefreshAsync(otherFolder, CancellationToken.None);
+        await library.RefreshAsync(folder, CancellationToken.None);
+        using var restartedDb = _workspace.CreateDbContext();
+        var restartedLibrary = new WallpaperLibrary(restartedDb);
+        Assert.AreEqual(details, (await restartedLibrary.ReadCachedAsync(folder, CancellationToken.None)).Single().BingDetails);
+
+        File.AppendAllText(image.Path, "replacement");
+        Assert.IsNull((await restartedLibrary.ReadCachedAsync(folder, CancellationToken.None)).Single().BingDetails);
+        Assert.IsNull((await restartedLibrary.RefreshAsync(folder, CancellationToken.None)).Single().BingDetails);
+    }
+
+    [TestMethod]
+    public async Task UpgradeEnrichesMatchingArchivePhotosWithoutReplacingExistingFiles()
+    {
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
+        var path = Path.Combine(folder, "Bing-20261205.jpg");
+        var differentPhoto = Path.Combine(folder, "Bing-20261204.jpg");
+        var photo = CreateJpeg();
+        var uhdPhoto = CreateJpeg(127);
+        byte[] differentBytes = [.. photo, 0];
+        File.WriteAllBytes(path, photo);
+        File.WriteAllBytes(differentPhoto, differentBytes);
+        File.SetLastWriteTimeUtc(path, Start.UtcDateTime.AddHours(1));
+        File.SetLastWriteTimeUtc(differentPhoto, Start.UtcDateTime);
+        var originalTimestamp = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(StatePath, JsonSerializer.Serialize(new
+        {
+            Folder = folder,
+            CheckedAt = Start,
+            Failed = false,
+            ArchiveFilled = true,
+            LatestPublicationDate = new DateOnly(2026, 12, 6)
+        }));
+
+        using var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/th"
+            ? new HttpResponseMessage
+            {
+                Content = new ByteArrayContent(request.RequestUri.PathAndQuery == UhdUrl ? uhdPhoto : photo)
+            }
+            : request.RequestUri.Query.Contains("idx=7", StringComparison.Ordinal)
+                ? ArchivePage(new DateOnly(2026, 11, 29), 0, 1)
+                : ArchiveWithDetails("20261205", "20261204"));
+        var library = new WallpaperLibrary(_db);
+        var downloader = CreateService(handler, new TestClock(Start));
+        var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, library,
+            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: downloader);
+        await viewModel.Initialization;
+
+        Assert.AreEqual(path, viewModel.SelectedImage?.Path);
+        Assert.AreEqual("A winter morning", viewModel.SelectedImage?.BingDetails?.Title);
+        Assert.AreEqual(ImageUrl, viewModel.SelectedImage?.BingDetails?.ImageUrl?.PathAndQuery);
+        Assert.IsTrue(viewModel.CopyBingMetadataCommand.CanExecute(null));
+        var unmatched = viewModel.Images.Single(image => image.Path == differentPhoto);
+        Assert.IsNull(unmatched.BingDetails);
+        viewModel.SelectedImage = unmatched;
+        Assert.IsFalse(viewModel.CopyBingMetadataCommand.CanExecute(null));
+        Assert.AreEqual(originalTimestamp, File.GetLastWriteTimeUtc(path));
+        CollectionAssert.AreEqual(photo, File.ReadAllBytes(path));
+        CollectionAssert.AreEqual(differentBytes, File.ReadAllBytes(differentPhoto));
+        Assert.HasCount(2, Directory.GetFiles(folder));
+    }
+
     private BingDownloaderService CreateService(HttpMessageHandler handler, TimeProvider clock) =>
-        new(new TestClientFactory(handler), StatePath, NullLogger<BingDownloaderService>.Instance, clock, () => "ja-JP");
+        new(new TestClientFactory(handler), StatePath, NullLogger<BingDownloaderService>.Instance, clock, () => "ja-JP",
+            new WallpaperLibrary(_db));
 
     private static Task<BingDownloadResult> CheckAsync(BingDownloaderService service, string folder) =>
         service.CheckAsync(folder, checkNow: false, CancellationToken.None);
@@ -390,9 +500,30 @@ public class BingDownloaderServiceTests
         })
     };
 
-    private static byte[] CreateJpeg()
+    private static HttpResponseMessage ArchiveWithDetails(params string[] dates) => new()
     {
-        var source = BitmapSource.Create(8, 8, 96, 96, PixelFormats.Bgr24, null, new byte[8 * 8 * 3], 8 * 3);
+        Content = JsonContent.Create(new
+        {
+            images = dates.Select(date => new
+            {
+                startdate = date,
+                fullstartdate = date + "0800",
+                url = ImageUrl,
+                urlbase = "/th?id=OHR.Fixture",
+                title = "A winter morning",
+                copyright = "A snowy field (© Example Photographer)",
+                copyrightlink = "/search?q=winter",
+                quiz = "https://example.com/search?q=quiz",
+                futurefield = 42
+            })
+        })
+    };
+
+    private static byte[] CreateJpeg(byte shade = 0)
+    {
+        var pixels = new byte[8 * 8 * 3];
+        Array.Fill(pixels, shade);
+        var source = BitmapSource.Create(8, 8, 96, 96, PixelFormats.Bgr24, null, pixels, 8 * 3);
         var encoder = new JpegBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(source));
         using var output = new MemoryStream();

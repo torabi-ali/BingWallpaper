@@ -1,5 +1,7 @@
 using DaywardGallery.Wallpapers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DaywardGallery.Tests.Wallpapers;
 
@@ -11,8 +13,8 @@ public class WallpaperLibraryTests
     {
         using var workspace = new TestWorkspace();
         using var db = workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        StringAssert.EndsWith((await db.Database.GetAppliedMigrationsAsync()).Single(), "_Initial");
+        var initial = db.Database.GetMigrations().Single(migration => migration.EndsWith("_Initial", StringComparison.Ordinal));
+        await db.GetService<IMigrator>().MigrateAsync(initial);
 
         var folder = Directory.CreateDirectory(workspace.GetPath("Photos")).FullName;
         var photo = Path.Combine(folder, "photo.JPG");
@@ -20,12 +22,17 @@ public class WallpaperLibraryTests
         File.WriteAllText(Path.Combine(folder, "notes.txt"), "not a photo");
         var subfolder = Directory.CreateDirectory(Path.Combine(folder, "Nested"));
         File.WriteAllText(Path.Combine(subfolder.FullName, "nested.jpg"), "photo fixture");
+        var indexedPhoto = db.Images.Add(new() { Path = photo, ModifiedUtc = File.GetLastWriteTimeUtc(photo) }).Entity;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.MigrateAsync();
         var library = new WallpaperLibrary(db);
 
         var first = (await library.RefreshAsync(folder, CancellationToken.None)).Single();
         var repeated = (await library.RefreshAsync(folder, CancellationToken.None)).Single();
 
         Assert.AreEqual(photo, first.Path);
+        Assert.AreEqual(indexedPhoto.Id, first.Id);
         Assert.AreEqual(first.Id, repeated.Id);
         Assert.AreEqual(1, await db.Images.CountAsync());
         Assert.AreEqual("photo fixture", File.ReadAllText(photo));

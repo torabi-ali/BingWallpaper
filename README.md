@@ -3,8 +3,9 @@
 [![Build workflow status][build-badge]][build]
 [![Latest stable release][release-badge]][download]
 
-Dayward Gallery downloads the daily Bing wallpaper, lets you browse local photos, and helps you
-set up a slideshow in Windows 11. It is an independent app by Ali Torabi.
+Dayward Gallery is a wallpaper gallery for Windows 11. Browse your photos, set one as your desktop
+background, or use your photo folder for a Windows slideshow. The app adds new daily wallpapers
+from Bing. It is an independent app by Ali Torabi.
 
 **[Windows x64 releases][download]** · [Report an issue][issues]
 
@@ -12,18 +13,32 @@ set up a slideshow in Windows 11. It is an independent app by Ali Torabi.
 | --- | --- |
 | **Platform** | Windows 11 (x64) |
 | **Photo formats** | JPEG, PNG, BMP |
-| **Bing checks** | Every 12 hours while the app runs |
 
 ## Get started
 
 1. Open a release and download **DaywardGallery.exe** under **Assets**.
 2. Run the file and confirm installation for your Windows account. **Start when I sign in** is
    selected by default. Clear it to turn off automatic startup. The installer includes .NET.
-3. Use the default `Pictures\DaywardGallery` folder in your user folder. To use a different
-   folder, right-click the tray icon and choose **Wallpaper setup…**, then **Browse…** and **Save**.
+3. Use the default `Pictures\DaywardGallery` folder in your user folder. To use your own folder,
+   choose **Folder and slideshow…** in the gallery, then **Browse…** and **Save**.
 4. Select a photo in the gallery and choose **Set as wallpaper** to apply it.
 
-## Bing downloads
+## Browse the gallery
+
+The gallery shows JPEG, PNG, and BMP files directly in the active folder, newest modification date
+first. Select a photo to preview it and see its date. Choose **Load older wallpapers** for more photos.
+Choose **Show in folder** to select the file in File Explorer. Changing folders leaves existing
+photos in place. If the folder becomes unavailable, choose **Retry** or **Choose folder…**.
+
+## Set up a Windows slideshow
+
+1. Choose **Folder and slideshow…** in the gallery or **Wallpaper setup…** in the tray menu.
+2. Select **Copy path** to copy the wallpaper folder path.
+3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
+4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
+   how often Windows changes the picture. [Microsoft background settings guide][background]
+
+## Daily wallpapers and photo sources
 
 The first Bing check downloads up to 15 available wallpapers into the active wallpaper folder.
 The app catches up on missed days the next time it starts, while those wallpapers are still
@@ -31,20 +46,10 @@ available from Bing. It checks every 12 hours while running, even if the gallery
 The app retries a failed check in about 15 minutes. To check immediately, choose **Retry**,
 press **Alt+R**, or choose **Refresh wallpapers** from the tray.
 
-## Browse the gallery
-
-The gallery shows JPEG, PNG, and BMP files directly in the active folder, newest modification date
-first. Select a photo to see its filename and date. Choose **Load older wallpapers** for more photos
-or **Show in folder** to select the file in File Explorer. Changing folders leaves existing photos
-in place. If the folder becomes unavailable, choose **Retry** or **Choose folder…**.
-
-## Set up a Windows slideshow
-
-1. Open **Wallpaper setup…** from the tray menu.
-2. Select **Copy path** to copy the wallpaper folder path.
-3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
-4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
-   how often Windows changes the picture. [Microsoft background settings guide][background]
+When a photo has source details, the preview shows its title, caption, credit, and publication
+date where available. Open **Photo source** to browse the available Bing links. Choose
+**Copy source details (JSON)** to copy the complete archive entry. Saved details remain available
+offline. The app can add details to older downloads while Bing still lists them and the JPEG matches.
 
 ## Use the system tray
 

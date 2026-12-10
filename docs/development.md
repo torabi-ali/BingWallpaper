@@ -86,7 +86,7 @@ the gallery can show the selected folder's index while the first scan runs.
 The downloader uses the Windows region and preferred language. Its first check requests two
 overlapping archive pages for up to 15 dates. The app keeps completed files if a download fails.
 `bing-wallpaper.json` records the check time, archive status, and latest publication date from
-the last completed check.
+the last completed check. It also tracks the Bing market and metadata backfill status.
 
 On startup and every five minutes while the app runs, the gallery checks whether Bing is due.
 Successful checks are due after 12 hours and failed checks after 15 minutes. A folder change or
@@ -98,8 +98,21 @@ The downloader tries UHD first, then the standard JPEG if needed. It saves `Bing
 with the publication date as its modification date and leaves any existing file with the same
 name in place. A folder change keeps previously downloaded photos in their original folder.
 
+SQLite stores each downloaded photo's complete archive entry with its requested market and the
+URL of the saved JPEG. The gallery shows the title, caption, photo credit, and publication date.
+**Photo source** contains the available Bing links and **Copy source details (JSON)**.
+The copy includes the original per-image JSON fields, including any that Bing adds. The archive's
+general interface tooltips apply to the page.
+
+On upgrade or a change of folder or Bing market, the downloader checks both recent archive pages
+for existing photos. It compares the bytes of an existing JPEG to the UHD or standard image before
+saving a credit. The app keeps saved details across folder changes. A file with a different size
+or modification time loses its displayed details until the downloader verifies it again.
+
 ## Wallpaper setup
 
+Open the setup window with **Folder and slideshow…** in the gallery or **Wallpaper setup…** in the
+tray menu.
 Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
 An unavailable folder or a settings file error keeps the draft open and the active settings in use.
 If Windows rejects the startup choice after the app saves the file, the dialog reports the partial

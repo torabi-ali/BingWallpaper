@@ -1,17 +1,19 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Windows.Media.Imaging;
+using DaywardGallery.Data.Models;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace DaywardGallery.Wallpapers;
 
 internal sealed class BingDownloaderService(IHttpClientFactory clients, string statePath,
-    ILogger<BingDownloaderService> logger, TimeProvider clock, Func<string> getMarket)
+    ILogger<BingDownloaderService> logger, TimeProvider clock, Func<string> getMarket, WallpaperLibrary library)
 {
     internal const string ClientName = "BingWallpaper";
     internal static readonly Uri BaseAddress = new("https://www.bing.com/");
@@ -32,18 +34,25 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         {
             var now = clock.GetUtcNow();
             var previous = _lastCheck ??= ReadState();
-            if (!checkNow && previous is { ArchiveFilled: not null } && previous.Folder == folder
+            var market = getMarket();
+            var sameFolder = previous?.Folder == folder;
+            var sameMarket = previous?.Market == market;
+            var backfillMetadata = !sameFolder || !sameMarket || previous?.MetadataBackfilled != true;
+            if (!checkNow && sameFolder && previous is { ArchiveFilled: not null }
+                && (!backfillMetadata || previous.Failed && (sameMarket || previous.Market is null))
                 && now >= previous.CheckedAt && now - previous.CheckedAt < (previous.Failed ? RetryInterval : CheckInterval))
             {
                 return previous.Failed ? BingDownloadResult.Failed : BingDownloadResult.Current;
             }
 
             var previousDate = previous?.LatestPublicationDate;
-            var (result, latestDate) = await DownloadAsync(folder, previousDate, cancellationToken);
+            var (result, latestDate) = await DownloadAsync(folder, market, previousDate, backfillMetadata,
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var failed = result.HasFlag(BingDownloadResult.Failed);
             _lastCheck = new CheckState(folder, now, failed, ArchiveFilled: previous?.ArchiveFilled == true || !failed,
-                LatestPublicationDate: failed ? previousDate : latestDate ?? previousDate);
+                LatestPublicationDate: failed ? previousDate : latestDate ?? previousDate, Market: market,
+                MetadataBackfilled: !backfillMetadata || !failed);
             try
             {
                 await WriteFileAsync(statePath, JsonSerializer.SerializeToUtf8Bytes(_lastCheck), overwrite: true,
@@ -62,11 +71,10 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
-    private async Task<(BingDownloadResult Result, DateOnly? LatestDate)> DownloadAsync(string folder,
-        DateOnly? previousDate, CancellationToken cancellationToken)
+    private async Task<(BingDownloadResult Result, DateOnly? LatestDate)> DownloadAsync(string folder, string market,
+        DateOnly? previousDate, bool backfillMetadata, CancellationToken cancellationToken)
     {
         using var client = clients.CreateClient(ClientName);
-        var market = Uri.EscapeDataString(getMarket());
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(DownloadTimeout);
         var dates = new HashSet<DateOnly>();
@@ -92,7 +100,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             try
             {
                 var archive = await client.GetFromJsonAsync<BingArchive>(
-                    $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={market}", timeout.Token);
+                    $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={Uri.EscapeDataString(market)}",
+                    timeout.Token);
                 if (archive?.Images is not { } images || (offset == 0 && images.Length == 0))
                 {
                     throw new InvalidDataException("Bing returned an empty wallpaper list.");
@@ -100,24 +109,27 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
                 for (var index = 0; index < Math.Min(ArchivePageSize, images.Length); index++)
                 {
-                    var image = images[index];
                     var newest = offset == 0 && index == 0;
-                    DateOnly? publishedOn = DateOnly.TryParseExact(image?.StartDate, "yyyyMMdd", CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var date) ? date : null;
-                    var reachedPrevious = publishedOn <= previousDate;
-                    // Still check the latest wallpaper when restarting or changing folders.
-                    if (newest)
-                    {
-                        latestDate = publishedOn;
-                    }
-                    else if (reachedPrevious)
-                    {
-                        return true;
-                    }
-
+                    var entry = images[index];
+                    BingArchiveImage? image = null;
+                    var reachedPrevious = false;
                     try
                     {
-                        result |= await DownloadImageAsync(client, folder, image, publishedOn, dates, timeout.Token);
+                        image = entry.Deserialize<BingArchiveImage>();
+                        var publishedOn = image?.PublishedOn;
+                        reachedPrevious = publishedOn <= previousDate;
+                        if (newest)
+                        {
+                            latestDate = publishedOn;
+                        }
+                        else if (reachedPrevious && !backfillMetadata)
+                        {
+                            return true;
+                        }
+
+                        var canDownload = newest || !reachedPrevious;
+                        result |= await DownloadImageAsync(client, folder, market, image, entry, dates, canDownload,
+                            timeout.Token);
                     }
                     catch (HttpRequestException ex) when (!newest
                         && (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
@@ -133,7 +145,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                         result |= BingDownloadResult.Failed;
                     }
 
-                    if (reachedPrevious)
+                    if (reachedPrevious && !backfillMetadata)
                     {
                         return true;
                     }
@@ -151,8 +163,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
-    private async Task<BingDownloadResult> DownloadImageAsync(HttpClient client, string folder, BingImage? image,
-        DateOnly? publicationDate, HashSet<DateOnly> dates, CancellationToken cancellationToken)
+    private async Task<BingDownloadResult> DownloadImageAsync(HttpClient client, string folder, string market,
+        BingArchiveImage? image, JsonElement entry, HashSet<DateOnly> dates, bool canDownload,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (image is null)
@@ -165,7 +178,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             return BingDownloadResult.Current;
         }
 
-        if (publicationDate is not { } publishedOn || !TryGetImageUri(image.Url, out var standard))
+        if (image.PublishedOn is not { } publishedOn || GetBingUri(image.Url, "/th") is not { } standard)
         {
             throw new InvalidDataException("Bing returned invalid wallpaper metadata.");
         }
@@ -177,38 +190,89 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
         var date = publishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var destination = Path.Combine(folder, $"Bing-{date}.jpg");
-        if (File.Exists(destination))
+        var existing = new FileInfo(destination);
+        byte[]? existingHash = null;
+        DateTime modifiedUtc = default;
+        if (existing.Exists)
+        {
+            var metadata = await library.ReadBingMetadataAsync(destination, cancellationToken);
+            if (metadata is not null && metadata.ModifiedUtc == existing.LastWriteTimeUtc
+                && metadata.FileLength == existing.Length)
+            {
+                return BingDownloadResult.Current;
+            }
+
+            // The same calendar date can refer to a different photo in another Bing market.
+            using var file = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            modifiedUtc = File.GetLastWriteTimeUtc(file.SafeFileHandle);
+            existingHash = await SHA256.HashDataAsync(file, cancellationToken);
+        }
+        else if (!canDownload)
         {
             return BingDownloadResult.Current;
         }
 
-        var bytes = await DownloadPhotoAsync(client, standard, image.UrlBase, cancellationToken);
+        var download = await DownloadPhotoAsync(client, standard, image.UrlBase, existingHash, cancellationToken);
+        if (download is not { } photo)
+        {
+            return BingDownloadResult.Current;
+        }
+
+        if (existingHash is null)
+        {
+            try
+            {
+                var publishedAt = publishedOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime();
+                modifiedUtc = await WriteFileAsync(destination, photo.Bytes, overwrite: false, cancellationToken,
+                    publishedAt);
+            }
+            catch (IOException) when (File.Exists(destination))
+            {
+                // Another app instance can save to the same folder.
+                return BingDownloadResult.Current;
+            }
+        }
+
+        var result = existingHash is null ? BingDownloadResult.Downloaded : BingDownloadResult.MetadataUpdated;
         try
         {
-            var publishedAt = publishedOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime();
-            await WriteFileAsync(destination, bytes, overwrite: false, cancellationToken, publishedAt);
+            await library.SaveBingMetadataAsync(new BingPhotoMetadata
+            {
+                Path = destination,
+                ModifiedUtc = modifiedUtc,
+                FileLength = photo.Bytes.LongLength,
+                Market = market,
+                ImageUrl = photo.Url.AbsoluteUri,
+                ArchiveEntry = entry.GetRawText()
+            }, cancellationToken);
         }
-        catch (IOException) when (File.Exists(destination))
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException)
         {
-            // Another app instance can save to the same folder.
-            return BingDownloadResult.Current;
+            logger.LogWarning(ex, "Could not save Bing photo details for {WallpaperPath}. {FailureReason}",
+                destination, ex.GetBaseException().Message);
+            return result | BingDownloadResult.Failed;
         }
 
-        return BingDownloadResult.Downloaded;
+        return result;
     }
 
     private static bool IsDownloadFailure(Exception ex) => ex is HttpRequestException or IOException
         or InvalidDataException or UnauthorizedAccessException or SecurityException or JsonException
-        or OperationCanceledException;
+        or OperationCanceledException or SqliteException;
 
-    private async Task<byte[]> DownloadPhotoAsync(HttpClient client, Uri standard, string? urlBase,
-        CancellationToken cancellationToken)
+    private async Task<(byte[] Bytes, Uri Url)?> DownloadPhotoAsync(HttpClient client, Uri standard, string? urlBase,
+        byte[]? existingHash, CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(urlBase) && TryGetImageUri(urlBase + "_UHD.jpg", out var uhd))
+        if (!string.IsNullOrWhiteSpace(urlBase) && GetBingUri(urlBase + "_UHD.jpg", "/th") is { } uhd)
         {
             try
             {
-                return await GetJpegAsync(client, uhd, cancellationToken);
+                var bytes = await GetJpegAsync(client, uhd, cancellationToken);
+                if (MatchesExisting(bytes))
+                {
+                    return (bytes, uhd);
+                }
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidDataException
                 || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -217,7 +281,11 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             }
         }
 
-        return await GetJpegAsync(client, standard, cancellationToken);
+        var standardBytes = await GetJpegAsync(client, standard, cancellationToken);
+        return MatchesExisting(standardBytes) ? (standardBytes, standard) : null;
+
+        bool MatchesExisting(byte[] bytes) => existingHash is null
+            || SHA256.HashData(bytes).AsSpan().SequenceEqual(existingHash);
     }
 
     private static async Task<byte[]> GetJpegAsync(HttpClient client, Uri uri, CancellationToken cancellationToken)
@@ -241,9 +309,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         return bytes;
     }
 
-    private static bool TryGetImageUri(string? path, [NotNullWhen(true)] out Uri? uri) =>
-        Uri.TryCreate(BaseAddress, path, out uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
-        && uri.Host == BaseAddress.Host && uri.UserInfo.Length == 0 && uri.AbsolutePath == "/th";
+    internal static Uri? GetBingUri(string? path, string expectedPath) =>
+        Uri.TryCreate(BaseAddress, path, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
+        && uri.Host == BaseAddress.Host && uri.UserInfo.Length == 0 && uri.AbsolutePath == expectedPath ? uri : null;
 
     private CheckState? ReadState()
     {
@@ -262,7 +330,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
-    private static async Task WriteFileAsync(string path, byte[] content, bool overwrite,
+    private static async Task<DateTime> WriteFileAsync(string path, byte[] content, bool overwrite,
         CancellationToken cancellationToken, DateTime? lastWriteUtc = null)
     {
         var directory = Path.GetDirectoryName(path) ?? throw new IOException("The destination has no parent folder.");
@@ -282,7 +350,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            var modifiedUtc = File.GetLastWriteTimeUtc(temporaryPath);
             File.Move(temporaryPath, path, overwrite);
+            return modifiedUtc;
         }
         finally
         {
@@ -291,15 +361,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     }
 
     private sealed record CheckState(string Folder, DateTimeOffset CheckedAt, bool Failed, bool? ArchiveFilled,
-        DateOnly? LatestPublicationDate);
+        DateOnly? LatestPublicationDate, string? Market, bool? MetadataBackfilled);
 
-    private sealed record BingArchive(BingImage?[]? Images);
-
-    private sealed record BingImage(
-        [property: JsonPropertyName("startdate")] string? StartDate,
-        string? Url,
-        [property: JsonPropertyName("urlbase")] string? UrlBase,
-        [property: JsonPropertyName("wp")] bool? CanUseAsWallpaper);
+    private sealed record BingArchive(JsonElement[]? Images);
 }
 
 [Flags]
@@ -307,5 +371,6 @@ internal enum BingDownloadResult
 {
     Current = 0,
     Downloaded = 1,
-    Failed = 2
+    Failed = 2,
+    MetadataUpdated = 4
 }
